@@ -8,7 +8,17 @@ internal sealed record ReactionRoleBinding(
     ulong GuildId, ulong ChannelId, ulong MessageId,
     string EmojiKey, string EmojiDisplay, ulong RoleId);
 
-internal sealed class ReactionRoleStore
+internal interface IReactionRoleStore
+{
+    string StorageDescription { get; }
+    int Count { get; }
+    ReactionRoleBinding? Find(ulong channelId, ulong messageId, string emojiKey);
+    IReadOnlyList<ReactionRoleBinding> ForGuild(ulong guildId);
+    Task AddAsync(ReactionRoleBinding binding);
+    Task RemoveAsync(ReactionRoleBinding binding);
+}
+
+internal sealed class ReactionRoleStore : IReactionRoleStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -32,6 +42,7 @@ internal sealed class ReactionRoleStore
     }
 
     public string DirectoryPath { get; }
+    public string StorageDescription => $"JSON: {DirectoryPath}";
     public int Count => _bindings.Length;
 
     public ReactionRoleBinding? Find(ulong channelId, ulong messageId, string emojiKey) =>
@@ -42,10 +53,17 @@ internal sealed class ReactionRoleStore
         _bindings.Where(b => b.GuildId == guildId).ToArray();
 
     // Änderungen werden durch ReactionRoleService serialisiert.
-    public void Add(ReactionRoleBinding binding) => Save(_bindings.Append(binding).ToArray());
+    public Task AddAsync(ReactionRoleBinding binding)
+    {
+        Save(_bindings.Append(binding).ToArray());
+        return Task.CompletedTask;
+    }
 
-    public void Remove(ReactionRoleBinding binding) =>
+    public Task RemoveAsync(ReactionRoleBinding binding)
+    {
         Save(_bindings.Where(b => b != binding).ToArray());
+        return Task.CompletedTask;
+    }
 
     private void Save(ReactionRoleBinding[] updated)
     {

@@ -1,4 +1,4 @@
-# Dc_bot – v0.1
+# Dc_bot – v0.2 (Neon-Integration)
 
 Ein eigener C#-Discord-Bot für Reaction Roles (.NET 8, Discord.Net).
 Die Verwaltung erfolgt über Discord-Slash-Befehle; die Hosting-Konsole dient für Start, Stopp, Neustart und Logs.
@@ -12,6 +12,19 @@ Die Verwaltung erfolgt über Discord-Slash-Befehle; die Hosting-Konsole dient f�
 5. Die Bot-Rolle in der Rollenliste über die zu vergebenden Kit-Rollen verschieben. Gib ausschließlich ungefährliche, öffentlich wählbare Rollen frei, auch hinsichtlich kanalspezifischer Rechte.
 6. Den Token ausschließlich in den Variablen des aktiven Hosters hinterlegen (`DISCORD_TOKEN`), niemals im Repository.
 
+### Neon / PostgreSQL (dauerhafter Speicher)
+
+Die Tabelle `public.reaction_roles` wird mit [database/001_reaction_roles.sql](database/001_reaction_roles.sql) erstellt. Nutze eine direkte Verbindung für das Ausführen der Migration. Discord-IDs werden als Strings gespeichert; eindeutige Constraints verhindern doppelte Zuordnungen.
+
+1. Im Neon-Projekt **Dc-Bot** den Branch **production** und die Datenbank **neondb** auswählen. Das Tabellenschema muss bereits existieren.
+2. Unter **Connect** die gepoolte PostgreSQL-Verbindungszeichenfolge kopieren. Der Bot akzeptiert sowohl `postgresql://...` als auch die .NET-Verbindungszeichenfolge. Nutze TLS.
+3. In Railway im Bot-Dienst unter **Variables** eine geheime Variable namens `DATABASE_URL` anlegen. Den Wert niemals auf GitHub veröffentlichen oder in den Chat kopieren.
+4. Die bisherige JSON-Konfiguration vor einem Redeploy sichern: `/rr-list` ausführen und die Nachrichtenlinks, Emojis und Rollen notieren. Falls möglich, die Datei `reaction-roles.json` aus dem laufenden Container exportieren. Die alte JSON-Datei wird beim Wechsel nicht automatisch importiert; sie muss bei Bedarf vorab in die SQL-Tabelle übernommen werden.
+5. Die Neon-Version deployen. Die Logs müssen `PostgreSQL-Verbindung erfolgreich.` und `Datenspeicher: PostgreSQL / Neon` anzeigen.
+6. Einrichten mit `/rr-add`; anschließend Neustart und `/rr-list` testen.
+
+Ohne `DATABASE_URL` verwendet der Bot weiterhin lokal JSON. Ist `DATABASE_URL` gesetzt und fehlerhaft, startet er absichtlich nicht, statt stillschweigend einen leeren JSON-Speicher zu verwenden. Die Zuordnungen werden beim Start geladen und bei Änderungen sofort gespeichert. Externe Dashboard-Änderungen werden in dieser Version noch nicht live eingelesen (ein Neustart lädt den aktuellen Stand). Es wird nur eine laufende Bot-Instanz unterstützt.
+
 ### Railway (empfohlen)
 
 1. Stoppe den Bot auf anderen Hostern, damit nicht zwei Instanzen denselben Token verwenden.
@@ -23,7 +36,7 @@ Die Verwaltung erfolgt über Discord-Slash-Befehle; die Hosting-Konsole dient f�
 
 Das Dockerfile nutzt .NET 8 zum Build und eine separate Runtime zum Start; NuGet wird beim laufenden Bot nicht benötigt. Standardmäßig läuft der Bot ohne Root-Rechte.
 
-**Dauerhafte Daten:** Ohne Volume sind die Daten im Container nicht dauerhaft. Für die JSON-Zuordnungen ein Railway-Volume auf `/app/data` einbinden, bevor du dauerhaft Reaction Roles konfigurierst. Falls Railway dem Container den Schreibzugriff auf das Volume verweigert, unterstützt Railway laut eigener Dokumentation `RAILWAY_RUN_UID=0` als Umgebungsvariable; damit läuft der Prozess allerdings mit Root-Rechten im Container. Prüfe danach, dass die Zuordnungen einen Neustart überstehen. Später planen wir Supabase als persistenten Speicher.
+**Bei Verwendung des JSON-Speichers:** Ohne Volume sind die Daten im Container nicht dauerhaft. Für die JSON-Zuordnungen ein Railway-Volume auf `/app/data` einbinden, bevor du dauerhaft Reaction Roles konfigurierst. Falls Railway dem Container den Schreibzugriff auf das Volume verweigert, unterstützt Railway laut eigener Dokumentation `RAILWAY_RUN_UID=0` als Umgebungsvariable; damit läuft der Prozess allerdings mit Root-Rechten im Container. Prüfe danach, dass die Zuordnungen einen Neustart überstehen. Bei gesetzter DATABASE_URL speichert der Bot stattdessen in PostgreSQL.
 
 Der kostenlose Tarif deckt nur eine begrenzte Menge an Ressourcen ab. Kontrolliere den Verbrauch im Usage-Bereich. Wenn das Guthaben aufgebraucht ist, kann der Bot bis zum nächsten Abrechnungszeitraum stoppen.
 

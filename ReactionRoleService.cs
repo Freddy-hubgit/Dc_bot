@@ -7,14 +7,14 @@ namespace DcBot;
 internal sealed class ReactionRoleService
 {
     private readonly DiscordSocketClient _client;
-    private readonly ReactionRoleStore _store;
+    private readonly IReactionRoleStore _store;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Channel<ReactionWork> _queue = Channel.CreateUnbounded<ReactionWork>(
         new UnboundedChannelOptions { SingleReader = true, AllowSynchronousContinuations = false });
 
     private sealed record ReactionWork(ReactionRoleBinding Binding, ulong UserId, bool Add);
 
-    public ReactionRoleService(DiscordSocketClient client, ReactionRoleStore store)
+    public ReactionRoleService(DiscordSocketClient client, IReactionRoleStore store)
     {
         _client = client;
         _store = store;
@@ -69,7 +69,7 @@ internal sealed class ReactionRoleService
 
             // Erst Emoji testen; nur gültige Zuordnungen speichern.
             await message.AddReactionAsync(emoji);
-            _store.Add(new ReactionRoleBinding(guild.Id, channel.Id, messageId,
+            await _store.AddAsync(new ReactionRoleBinding(guild.Id, channel.Id, messageId,
                 key, emoji.ToString() ?? emoji.Name, roleId));
 
             Console.WriteLine($"Reaction Role eingerichtet: Server {guild.Id}, Nachricht {messageId}, Rolle {roleId}");
@@ -89,7 +89,7 @@ internal sealed class ReactionRoleService
             if (binding is null || binding.GuildId != channel.Guild.Id)
                 throw new ArgumentException("Für dieses Emoji wurde keine Zuordnung gefunden.");
 
-            _store.Remove(binding);
+            await _store.RemoveAsync(binding);
             Console.WriteLine($"Reaction Role deaktiviert: Nachricht {messageId}, Rolle {binding.RoleId}");
         }
         finally
