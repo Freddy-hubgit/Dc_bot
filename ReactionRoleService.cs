@@ -12,6 +12,8 @@ internal sealed class ReactionRoleService
     private readonly Channel<ReactionWork> _queue = Channel.CreateUnbounded<ReactionWork>(
         new UnboundedChannelOptions { SingleReader = true, AllowSynchronousContinuations = false });
 
+    public event Action<ulong, ulong, ulong>? MappingChanged;
+
     private sealed record ReactionWork(ReactionRoleBinding Binding, ulong UserId, bool Add);
 
     public ReactionRoleService(DiscordSocketClient client, IReactionRoleStore store)
@@ -72,6 +74,7 @@ internal sealed class ReactionRoleService
             await _store.AddAsync(new ReactionRoleBinding(guild.Id, channel.Id, messageId,
                 key, emoji.ToString() ?? emoji.Name, roleId));
 
+            MappingChanged?.Invoke(guild.Id, channel.Id, messageId);
             Console.WriteLine($"Reaction Role eingerichtet: Server {guild.Id}, Nachricht {messageId}, Rolle {roleId}");
         }
         finally
@@ -90,6 +93,7 @@ internal sealed class ReactionRoleService
                 throw new ArgumentException("Für dieses Emoji wurde keine Zuordnung gefunden.");
 
             await _store.RemoveAsync(binding);
+            MappingChanged?.Invoke(channel.Guild.Id, channel.Id, messageId);
             Console.WriteLine($"Reaction Role deaktiviert: Nachricht {messageId}, Rolle {binding.RoleId}");
         }
         finally
