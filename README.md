@@ -10,9 +10,24 @@ Die Verwaltung erfolgt über Discord-Slash-Befehle; die Hosting-Konsole dient f�
 3. Den Bot per Guild Install mit den Scopes **bot** und **applications.commands** einladen.
 4. Rechte: Rollen verwalten, Kanäle ansehen, Nachrichten senden, Nachrichtenverlauf lesen, Reaktionen hinzufügen. Für fremde Server-Emojis ggf. externe Emojis verwenden. Administrator ist für den Bot nicht nötig.
 5. Die Bot-Rolle in der Rollenliste über die zu vergebenden Kit-Rollen verschieben. Gib ausschließlich ungefährliche, öffentlich wählbare Rollen frei, auch hinsichtlich kanalspezifischer Rechte.
-6. Den Token ausschließlich bei FadeHost hinterlegen (Umgebungsvariable `DISCORD_TOKEN`).
+6. Den Token ausschließlich in den Variablen des aktiven Hosters hinterlegen (`DISCORD_TOKEN`), niemals im Repository.
 
-### FadeHost
+### Railway (empfohlen)
+
+1. Stoppe den Bot auf anderen Hostern, damit nicht zwei Instanzen denselben Token verwenden.
+2. Erstelle auf [Railway](https://railway.com/new) ein Projekt über **Deploy from GitHub repo** und wähle `Freddy-hubgit/Dc_bot` (Branch `main`).
+3. Railway soll das Dockerfile im Repository erkennen. Build- und Startbefehl leer lassen und keinen öffentlichen Port oder HTTP-Healthcheck konfigurieren.
+4. Im Dienst unter **Variables** die Variable `DISCORD_TOKEN` mit dem Discord-Bot-Token anlegen. Nicht an GitHub übertragen.
+5. Deployen und in den Logs auf `Online als ...` und die Registrierung der Slash-Befehle achten.
+6. In Discord `/ping` testen.
+
+Das Dockerfile nutzt .NET 8 zum Build und eine separate Runtime zum Start; NuGet wird beim laufenden Bot nicht benötigt. Standardmäßig läuft der Bot ohne Root-Rechte.
+
+**Dauerhafte Daten:** Ohne Volume sind die Daten im Container nicht dauerhaft. Für die JSON-Zuordnungen ein Railway-Volume auf `/app/data` einbinden, bevor du dauerhaft Reaction Roles konfigurierst. Falls Railway dem Container den Schreibzugriff auf das Volume verweigert, unterstützt Railway laut eigener Dokumentation `RAILWAY_RUN_UID=0` als Umgebungsvariable; damit läuft der Prozess allerdings mit Root-Rechten im Container. Prüfe danach, dass die Zuordnungen einen Neustart überstehen. Später planen wir Supabase als persistenten Speicher.
+
+Der kostenlose Tarif deckt nur eine begrenzte Menge an Ressourcen ab. Kontrolliere den Verbrauch im Usage-Bereich. Wenn das Guthaben aufgebraucht ist, kann der Bot bis zum nächsten Abrechnungszeitraum stoppen.
+
+### FadeHost (Alternative)
 
 | Einstellung | Wert |
 |---|---|

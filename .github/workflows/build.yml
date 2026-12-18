@@ -14,3 +14,16 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - run: dotnet build DiscordBot.csproj -c Release
+      - name: Build container
+        run: docker build -t dc-bot:ci .
+      - name: Check runtime and data directory
+        run: docker run --rm --entrypoint sh dc-bot:ci -c 'test -w "$BOT_DATA_DIR" && dotnet --list-runtimes'
+      - name: Check startup without secrets
+        run: |
+          set +e
+          output=$(docker run --rm dc-bot:ci 2>&1)
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          test "$status" -eq 1
+          grep -q 'DISCORD_TOKEN fehlt' <<< "$output"

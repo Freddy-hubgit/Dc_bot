@@ -1,0 +1,13 @@
+.git
+.github
+.vs
+**/bin
+**/obj
+data
+**/.env
+**/.env.*
+**/*.user
+**/*.suo
+**/*.db
+**/*.db-wal
+**/*.db-shm
