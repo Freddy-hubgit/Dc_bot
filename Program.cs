@@ -61,7 +61,45 @@ try
     };
 
     var service = new ReactionRoleService(client, store);
-    var commands = new DiscordCommands(client, service);
+    var counters = new RoleCounterService(client, store);
+    service.MappingChanged += counters.ScheduleMessage;
+    var commands = new DiscordCommands(client, service, counters);
+    client.Ready += () =>
+    {
+        foreach (var guild in client.Guilds)
+            counters.ScheduleGuild(guild.Id, force: true);
+        return Task.CompletedTask;
+    };
+    client.GuildAvailable += guild =>
+    {
+        counters.ScheduleGuild(guild.Id, force: true);
+        return Task.CompletedTask;
+    };
+    client.GuildMembersDownloaded += guild =>
+    {
+        counters.ScheduleGuild(guild.Id);
+        return Task.CompletedTask;
+    };
+    client.GuildMemberUpdated += (_, member) =>
+    {
+        counters.ScheduleGuild(member.Guild.Id);
+        return Task.CompletedTask;
+    };
+    client.UserJoined += member =>
+    {
+        counters.ScheduleGuild(member.Guild.Id);
+        return Task.CompletedTask;
+    };
+    client.UserLeft += (guild, _) =>
+    {
+        counters.ScheduleGuild(guild.Id);
+        return Task.CompletedTask;
+    };
+    client.RoleDeleted += role =>
+    {
+        counters.ScheduleGuild(role.Guild.Id);
+        return Task.CompletedTask;
+    };
     client.Ready += commands.OnReadyAsync;
     client.JoinedGuild += commands.OnJoinedGuildAsync;
     client.SlashCommandExecuted += commands.OnCommandAsync;
@@ -78,6 +116,7 @@ try
     };
 
     Task worker = service.RunAsync(shutdown.Token);
+    Task counterWorker = counters.RunAsync(shutdown.Token);
     Console.WriteLine($"Reaction Roles geladen: {store.Count}");
     Console.WriteLine($"Datenspeicher: {store.StorageDescription}");
 
@@ -91,7 +130,7 @@ try
     catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }
 
     await client.StopAsync();
-    await worker;
+    await Task.WhenAll(worker, counterWorker);
     return 0;
 }
 catch (Exception error)

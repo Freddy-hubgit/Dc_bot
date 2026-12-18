@@ -1,4 +1,4 @@
-# Dc_bot – v0.2 (Neon-Integration)
+# Dc_bot – v0.3 (echte Rollenzähler)
 
 Ein eigener C#-Discord-Bot für Reaction Roles (.NET 8, Discord.Net).
 Die Verwaltung erfolgt über Discord-Slash-Befehle; die Hosting-Konsole dient für Start, Stopp, Neustart und Logs.
@@ -8,7 +8,7 @@ Die Verwaltung erfolgt über Discord-Slash-Befehle; die Hosting-Konsole dient f�
 1. Im [Discord Developer Portal](https://discord.com/developers/applications) deine Anwendung öffnen.
 2. Unter **Bot → Privileged Gateway Intents** den **Server Members Intent** aktivieren. Presence Intent und Message Content Intent sind nicht nötig.
 3. Den Bot per Guild Install mit den Scopes **bot** und **applications.commands** einladen.
-4. Rechte: Rollen verwalten, Kanäle ansehen, Nachrichten senden, Nachrichtenverlauf lesen, Reaktionen hinzufügen. Für fremde Server-Emojis ggf. externe Emojis verwenden. Administrator ist für den Bot nicht nötig.
+4. Rechte: Rollen verwalten, Kanäle ansehen, Nachrichten senden, Nachrichtenverlauf lesen, Reaktionen hinzufügen, Links einbetten (für die Rollenzähler). Für fremde Server-Emojis ggf. externe Emojis verwenden. Administrator ist für den Bot nicht nötig.
 5. Die Bot-Rolle in der Rollenliste über die zu vergebenden Kit-Rollen verschieben. Gib ausschließlich ungefährliche, öffentlich wählbare Rollen frei, auch hinsichtlich kanalspezifischer Rechte.
 6. Den Token ausschließlich in den Variablen des aktiven Hosters hinterlegen (`DISCORD_TOKEN`), niemals im Repository.
 
@@ -70,9 +70,16 @@ Alle `rr-*`-Befehle dürfen nur Serveradministratoren in Textkanälen verwenden.
 | `/rr-create text:<Text>` | Eine eigene Rollennachricht erstellen und deren ID erhalten |
 | `/rr-add nachrichten-id:<ID> emoji:<Emoji> rolle:<Rolle>` | Emoji hinzufügen und mit Rolle verknüpfen |
 | `/rr-list seite:<optional>` | Alle Zuordnungen anzeigen |
+| `/rr-refresh` | Automatische Rollenzähler neu berechnen |
 | `/rr-remove nachrichten-id:<ID> emoji:<Emoji>` | Die Zuordnung deaktivieren |
 
 Beispiel: `/rr-create text:Wähle deine Kits!` in den Rollenkanal eingeben, die ausgegebene ID kopieren, dann `/rr-add` mit der ID, ⚔️ und der Sword-Rolle ausführen. Für weitere Rollen wiederholen. Die Befehle `rr-add` und `rr-remove` werden im Kanal der Rollennachricht ausgeführt.
+
+## Automatische Rollenzähler
+
+Auf jeder eingerichteten Rollennachricht ergänzt der Bot ein Embed mit den tatsächlichen Rolleninhabern. Der ursprüngliche Text und die Reaction Roles bleiben erhalten. Die Zahlen zählen alle Mitglieder mit der entsprechenden Rolle (einschließlich Bots), unabhängig von Emoji-Reaktionen, Discord-Onboarding oder manueller Vergabe. Die nativen Discord-Reaktionszähler bleiben unverändert.
+
+Der Bot lädt bei Bedarf alle Servermitglieder über den Server Members Intent. Änderungen lösen eine nach wenigen Sekunden gebündelte Aktualisierung aus. Beim Start wird die Liste neu berechnet. Ist die Mitgliederliste unvollständig, zeigt der Bot zunächst einen Hinweis statt einer falschen Zahl. Es werden keine Benutzerlisten in Neon gespeichert. Bei fehlenden Embed-Rechten oder Problemen können Administratoren nach der Korrektur `/rr-refresh` ausführen.
 
 ## Grenzen dieser Version
 
@@ -80,13 +87,11 @@ Beispiel: `/rr-create text:Wähle deine Kits!` in den Rollenkanal eingeben, die 
 - Jede Zielrolle ist pro Server einmal zuordenbar; mehrere Nachrichten mit unterschiedlichen Rollen sind möglich.
 - Benutzerdefinierte und Unicode-Emojis werden unterstützt. Bei benutzerdefinierten Emojis kann auch das Format `<:name:id>` / `<a:name:id>` genutzt werden.
 - `/rr-remove` ändert die Zuordnung, nicht bereits vergebene Rollen oder bestehende Reaktionen.
-- Offline verpasste Events, bereits bestehende Reaktionen, das massenhafte Löschen von Reaktionen und Änderungen durch Onboarding werden noch nicht synchronisiert.
+- Offline verpasste Reaktionen, bereits bestehende Reaktionen und das massenhafte Löschen von Reaktionen werden nicht automatisch nachträglich als Rollenvergabe synchronisiert. Die Rollenzähler dagegen werden beim Start anhand der tatsächlichen Rolleninhaber neu berechnet.
 - Normale Discord-Reaktionszähler sind keine Rollenzähler und können nicht entsprechend verändert werden.
 - Carl-bot und den eigenen Bot nicht gleichzeitig dieselben Rollen verwalten lassen. Zum Testen zuerst eine separate Nachricht und unkritische Testrolle nutzen.
 
 ## Weiterentwicklung
 
-- Echte Rollenzähler auf Basis der Discord-Mitgliedsrollen.
-- Synchronisierung mit Änderungen durch Onboarding.
 - Eigenes Web-Dashboard mit Discord-OAuth2-Anmeldung, serverseitiger Berechtigungsprüfung und einer Schnittstelle zum Bot. Der Bot-Token darf niemals im Browser ankommen.
-- Die Zuordnungen sind in `ReactionRoleStore.cs`, die Rollengeschäftslogik in `ReactionRoleService.cs`, die Discord-Verwaltung in `DiscordCommands.cs` und der Start in `Program.cs` gekapselt.
+- Die Zuordnungen sind in `ReactionRoleStore.cs`, die Rollengeschäftslogik in `ReactionRoleService.cs`, die Discord-Verwaltung in `DiscordCommands.cs` die Rollenzähler in `RoleCounterService.cs` und der Start in `Program.cs` gekapselt.

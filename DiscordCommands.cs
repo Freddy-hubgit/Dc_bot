@@ -7,11 +7,13 @@ internal sealed class DiscordCommands
 {
     private readonly DiscordSocketClient _client;
     private readonly ReactionRoleService _service;
+    private readonly RoleCounterService _counters;
 
-    public DiscordCommands(DiscordSocketClient client, ReactionRoleService service)
+    public DiscordCommands(DiscordSocketClient client, ReactionRoleService service, RoleCounterService counters)
     {
         _client = client;
         _service = service;
+        _counters = counters;
     }
 
     public Task OnReadyAsync()
@@ -48,6 +50,7 @@ internal sealed class DiscordCommands
                 AdminCommand("rr-remove", "Deaktiviert eine Emoji-Rollen-Zuordnung.")
                     .AddOption("nachrichten-id", ApplicationCommandOptionType.String, "ID der Nachricht in diesem Kanal", isRequired: true)
                     .AddOption("emoji", ApplicationCommandOptionType.String, "Emoji der Zuordnung", isRequired: true),
+                AdminCommand("rr-refresh", "Aktualisiert die automatischen Rollenzähler dieses Servers."),
                 AdminCommand("rr-list", "Zeigt die konfigurierten Reaction Roles dieses Servers.")
                     .AddOption("seite", ApplicationCommandOptionType.Integer, "Seite der Liste", minValue: 1)
             };
@@ -148,6 +151,10 @@ internal sealed class DiscordCommands
                 await _service.RemoveAsync(channel, MessageId(),
                     ReactionRoleService.ParseEmoji((string)Option("emoji")));
                 return "Zuordnung deaktiviert. Bestehende Rollen und Reaktionen wurden nicht geändert.";
+
+            case "rr-refresh":
+                _counters.ScheduleGuild(channel.Guild.Id, force: true);
+                return "Rollenzähler-Aktualisierung eingeplant.";
 
             case "rr-list":
                 var roles = _service.List(channel.Guild.Id);
