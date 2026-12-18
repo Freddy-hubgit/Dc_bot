@@ -18,8 +18,30 @@ if (string.IsNullOrWhiteSpace(token))
 try
 {
     var dataDirectory = Environment.GetEnvironmentVariable("BOT_DATA_DIR");
-    var store = new ReactionRoleStore(
-        string.IsNullOrWhiteSpace(dataDirectory) ? "data" : dataDirectory);
+    var databaseUrl = Environment.GetEnvironmentVariable("DATABASE_URL");
+    IReactionRoleStore store;
+    if (string.IsNullOrWhiteSpace(databaseUrl))
+    {
+        store = new ReactionRoleStore(
+            string.IsNullOrWhiteSpace(dataDirectory) ? "data" : dataDirectory);
+        Console.WriteLine("DATABASE_URL nicht gesetzt; verwende JSON-Speicher.");
+    }
+    else
+    {
+        try
+        {
+            store = await PostgresReactionRoleStore.ConnectAsync(databaseUrl);
+            Console.WriteLine("PostgreSQL-Verbindung erfolgreich.");
+        }
+        catch (Exception error)
+        {
+            // Keine Verbindungszeichenfolge oder Passwort in Logs ausgeben.
+            string detail = error is Npgsql.PostgresException pg
+                ? $"SQLSTATE {pg.SqlState}" : error.GetType().Name;
+            Console.Error.WriteLine($"PostgreSQL-Verbindung fehlgeschlagen: {detail}. Prüfe DATABASE_URL und Datenbankschema.");
+            return 1; // Nicht unbemerkt auf temporäre JSON-Daten zurückfallen.
+        }
+    }
 
     using var client = new DiscordSocketClient(new DiscordSocketConfig
     {
@@ -57,7 +79,7 @@ try
 
     Task worker = service.RunAsync(shutdown.Token);
     Console.WriteLine($"Reaction Roles geladen: {store.Count}");
-    Console.WriteLine($"Datenverzeichnis: {store.DirectoryPath}");
+    Console.WriteLine($"Datenspeicher: {store.StorageDescription}");
 
     await client.LoginAsync(TokenType.Bot, token);
     await client.StartAsync();
