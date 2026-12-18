@@ -1,4 +1,4 @@
-# Dc_bot – v0.3 (echte Rollenzähler)
+# Dc_bot – v0.4 (Button Roles)
 
 Ein eigener C#-Discord-Bot für Reaction Roles (.NET 8, Discord.Net).
 Die Verwaltung erfolgt über Discord-Slash-Befehle; die Hosting-Konsole dient für Start, Stopp, Neustart und Logs.
@@ -62,7 +62,7 @@ Voraussetzung: .NET 8 SDK. In PowerShell:
 
 ## Befehle
 
-Alle `rr-*`-Befehle dürfen nur Serveradministratoren in Textkanälen verwenden.
+Alle `rr-*`- und `br-*`-Befehle dürfen nur Serveradministratoren in Textkanälen verwenden.
 
 | Befehl | Funktion |
 |---|---|
@@ -75,9 +75,22 @@ Alle `rr-*`-Befehle dürfen nur Serveradministratoren in Textkanälen verwenden.
 
 Beispiel: `/rr-create text:Wähle deine Kits!` in den Rollenkanal eingeben, die ausgegebene ID kopieren, dann `/rr-add` mit der ID, ⚔️ und der Sword-Rolle ausführen. Für weitere Rollen wiederholen. Die Befehle `rr-add` und `rr-remove` werden im Kanal der Rollennachricht ausgeführt.
 
+## Button Roles
+
+- `/br-create text:<Text>`: neue Nachricht erstellen.
+- `/br-add nachrichten-id:<ID> emoji:<Emoji> rolle:<Rolle>`: öffentlichen Button mit Live-Zähler hinzufügen.
+- `/br-remove nachrichten-id:<ID> emoji:<Emoji>`: Zuordnung entfernen.
+- `/rr-list` listet beide Modi; `/rr-refresh` aktualisiert beide.
+
+Button-Nachrichten zeigen die tatsächlichen Rolleninhaber direkt im Button (einschließlich Bots). Ein Klick schaltet die aktuelle Rolle um. "Meine Rollen verwalten" öffnet eine nur für den anklickenden Nutzer sichtbare Übersicht. Grün mit ✓ bedeutet ausgewählt; grau mit ○ bedeutet nicht ausgewählt. Ein Klick in der privaten Übersicht aktualisiert diese sofort, und der öffentliche Zähler folgt nach wenigen Sekunden. Die private Übersicht ist eine Momentaufnahme: bei Änderungen durch andere Wege erneut öffnen.
+
+Je Nachricht sind bis zu 20 Button-Rollen zulässig. Klassische Reaction Roles bleiben unverändert nutzbar. Nutze eine neue Nachricht ohne vorhandene Reaktionen für Buttons; eine Rolle darf weiterhin nur einmal je Server zugeordnet werden. Um eine klassische Rolle umzuziehen, entferne ihre alte Zuordnung mit `/rr-remove` (bestehende Rollen bleiben erhalten) und füge sie mit `/br-add` auf einer neuen Nachricht hinzu. Die alten Reaktionen verändern diese Rolle nun nicht mehr.
+
+Die Modi werden dauerhaft in der vorhandenen Datenbank gespeichert; eine zusätzliche Migration oder Hosting-Variable ist nicht erforderlich.
+
 ## Automatische Rollenzähler
 
-Auf jeder eingerichteten Rollennachricht ergänzt der Bot ein Embed mit den tatsächlichen Rolleninhabern. Der ursprüngliche Text und die Reaction Roles bleiben erhalten. Die Zahlen zählen alle Mitglieder mit der entsprechenden Rolle (einschließlich Bots), unabhängig von Emoji-Reaktionen, Discord-Onboarding oder manueller Vergabe. Die nativen Discord-Reaktionszähler bleiben unverändert.
+Auf jeder eingerichteten klassischen Reaction-Role-Nachricht ergänzt der Bot ein Embed mit den tatsächlichen Rolleninhabern. Der ursprüngliche Text und die Reaction Roles bleiben erhalten. Die Zahlen zählen alle Mitglieder mit der entsprechenden Rolle (einschließlich Bots), unabhängig von Emoji-Reaktionen, Discord-Onboarding oder manueller Vergabe. Die nativen Discord-Reaktionszähler bleiben unverändert.
 
 Der Bot lädt bei Bedarf alle Servermitglieder über den Server Members Intent. Änderungen lösen eine nach wenigen Sekunden gebündelte Aktualisierung aus. Beim Start wird die Liste neu berechnet. Ist die Mitgliederliste unvollständig, zeigt der Bot zunächst einen Hinweis statt einer falschen Zahl. Es werden keine Benutzerlisten in Neon gespeichert. Bei fehlenden Embed-Rechten oder Problemen können Administratoren nach der Korrektur `/rr-refresh` ausführen.
 

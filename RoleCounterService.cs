@@ -137,25 +137,37 @@ internal sealed class RoleCounterService
         foreach (var (key, messageBindings) in groups)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string? description = messageBindings.Length == 0 ? null
+            bool buttonMode = messageBindings.Length > 0 && messageBindings.All(ButtonRoleComponents.IsButton);
+            string? description = messageBindings.Length == 0 || buttonMode ? null
                 : complete ? Render(guild, messageBindings, counts)
                 : "Mitgliederliste wird geladen. Die Zahlen erscheinen, sobald die Liste vollständig ist.";
 
             try
             {
-                await UpdateMessageAsync(key, description, force);
+                if (buttonMode)
+                {
+                    string signature = ButtonRoleComponents.Signature(guild, messageBindings, counts, complete);
+                    if (!force && _lastRendered.TryGetValue(key, out string? old) && old == signature)
+                        continue;
+                    var buttons = ButtonRoleComponents.Public(guild, messageBindings, counts, complete);
+                    await UpdateMessageAsync(key, null, force, buttons, signature);
+                }
+                else
+                {
+                    await UpdateMessageAsync(key, description, force);
+                }
             }
             catch (global::Discord.Net.HttpException error)
             {
                 Console.WriteLine($"Rollenzähler: Nachricht {key.MessageId}, HTTP {(int)error.HttpCode}. Prüfe Embed- und Kanalrechte.");
                 // A missing message/channel cannot be repaired automatically.
-                if (description is null && (int)error.HttpCode != 404)
+                if (messageBindings.Length == 0 && (int)error.HttpCode != 404)
                     _changedMessages.TryAdd(key, 0);
             }
             catch (Exception error)
             {
                 Console.WriteLine($"Rollenzähler: Nachricht {key.MessageId}, {error.GetType().Name}.");
-                if (description is null)
+                if (messageBindings.Length == 0)
                     _changedMessages.TryAdd(key, 0);
             }
         }
@@ -183,7 +195,8 @@ internal sealed class RoleCounterService
         return string.Join("\n", lines);
     }
 
-    private async Task UpdateMessageAsync(MessageKey key, string? description, bool force)
+    private async Task UpdateMessageAsync(MessageKey key, string? description, bool force,
+        MessageComponent? buttons = null, string? buttonSignature = null)
     {
         if (!force && description is not null &&
             _lastRendered.TryGetValue(key, out string? previous) && previous == description)
@@ -204,12 +217,19 @@ internal sealed class RoleCounterService
         }
 
         var current = message.Embeds.FirstOrDefault(e => e.Footer?.Text == CounterFooter);
-        if (description is null && current is null)
+        bool hasRoleButtons = ButtonRoleComponents.HasOnlyPublicButtons(message);
+        if (buttons is not null && message.Components.Count > 0 && !hasRoleButtons)
+        {
+            Console.WriteLine($"Button Roles: Nachricht {key.MessageId} hat fremde Bedienelemente.");
+            return;
+        }
+        bool clearButtons = buttons is null && hasRoleButtons;
+        if (description is null && current is null && buttons is null && !clearButtons)
         {
             _lastRendered.Remove(key);
             return;
         }
-        if (description is not null && current is not null && current.Description == description && current.Title == CounterTitle)
+        if (description is not null && current is not null && current.Description == description && current.Title == CounterTitle && !clearButtons)
         {
             _lastRendered[key] = description;
             return;
@@ -239,11 +259,20 @@ internal sealed class RoleCounterService
 
         await message.ModifyAsync(properties =>
         {
-            properties.Embeds = embeds.ToArray();
+            // Button messages use the labels instead of a duplicate count embed.
+            // Non-role components are never cleared.
+            if (description is not null || current is not null)
+                properties.Embeds = embeds.ToArray();
+            if (buttons is not null)
+                properties.Components = buttons;
+            else if (clearButtons)
+                properties.Components = new ComponentBuilder().Build();
             properties.AllowedMentions = AllowedMentions.None;
         });
 
-        if (description is null)
+        if (buttonSignature is not null)
+            _lastRendered[key] = buttonSignature;
+        else if (description is null)
             _lastRendered.Remove(key);
         else
             _lastRendered[key] = description;

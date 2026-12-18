@@ -64,6 +64,8 @@ try
     var counters = new RoleCounterService(client, store);
     service.MappingChanged += counters.ScheduleMessage;
     var commands = new DiscordCommands(client, service, counters);
+    var buttonInteractions = new ButtonRoleInteractions(client, service);
+    client.ButtonExecuted += buttonInteractions.OnButtonAsync;
     client.Ready += () =>
     {
         foreach (var guild in client.Guilds)
