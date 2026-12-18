@@ -204,7 +204,7 @@ internal sealed class ReactionRoleService
                             ButtonRoleComponents.IsButton(b)).ToArray();
             if (bindings.Length == 0)
                 throw new ArgumentException("Diese Button-Rollennachricht ist nicht mehr eingerichtet.");
-            var member = await ((IGuild)guild).GetUserAsync(userId, CacheMode.IgnoreCache);
+            IGuildUser? member = await _client.Rest.GetGuildUserAsync(guild.Id, userId);
             if (member is null || member.IsBot)
                 throw new ArgumentException("Deine Servermitgliedschaft konnte nicht geprüft werden.");
 
