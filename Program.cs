@@ -1,6 +1,12 @@
 using Discord;
 using Discord.WebSocket;
 using DcBot;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Security.Authentication;
+using System.Text.RegularExpressions;
 
 string? token = Environment.GetEnvironmentVariable("DISCORD_TOKEN");
 if (string.IsNullOrWhiteSpace(token))
@@ -26,8 +32,9 @@ try
     client.Log += message =>
     {
         // Keine vollständigen HTTP-Anfragen oder Zugangsdaten protokollieren.
-        string safeMessage = message.Message ?? message.Exception?.GetType().Name ?? "";
-        Console.WriteLine($"[{message.Severity}] {message.Source}: {safeMessage.Replace(token, "[redacted]")}");
+        string safeMessage = message.Message ?? "";
+        string details = message.Exception is null ? "" : " | " + DescribeError(message.Exception, token);
+        Console.WriteLine($"[{message.Severity}] {message.Source}: {Redact(safeMessage, token)}{details}");
         return Task.CompletedTask;
     };
 
@@ -67,6 +74,37 @@ try
 }
 catch (Exception error)
 {
-    Console.Error.WriteLine($"Start fehlgeschlagen: {error.GetType().Name}. Prüfe Token, Gateway-Intents, Datenordner und Hosting-Log.");
+    Console.Error.WriteLine($"Start fehlgeschlagen: {DescribeError(error, token)}. Prüfe Token, Gateway-Intents, Datenordner und Hosting-Log.");
     return 1;
+}
+
+static string Redact(string value, string secret)
+{
+    // URLs und insbesondere Zugangsdaten nicht in die Hosting-Logs schreiben.
+    string clean = value.Replace(secret, "[redacted]", StringComparison.Ordinal);
+    clean = Regex.Replace(clean, @"(?i)\b(?:https?|wss?)://[^\s]+", "[URL]");
+    return clean.Replace('\r', ' ').Replace('\n', ' ');
+}
+
+static string DescribeError(Exception error, string secret)
+{
+    var details = new List<string>();
+    for (Exception? current = error; current is not null && details.Count < 8; current = current.InnerException)
+    {
+        string type = current.GetType().Name;
+        // Für Netzwerkfehler sind Status und innere Fehlermeldungen entscheidend.
+        // Andere Exceptions nur mit ihrem Typ bzw. Status ausgeben, ohne HTTP-Requestdaten.
+        string detail = current switch
+        {
+            global::Discord.Net.WebSocketClosedException closed => $"Discord CloseCode={closed.CloseCode}",
+            global::Discord.Net.HttpException discord => $"Discord HTTP={(int)discord.HttpCode}",
+            WebSocketException ws => $"WebSocketError={ws.WebSocketErrorCode}: {ws.Message}",
+            HttpRequestException http => $"HTTP={(int?)http.StatusCode}, {http.HttpRequestError}: {http.Message}",
+            SocketException socket => $"SocketError={socket.SocketErrorCode}: {socket.Message}",
+            AuthenticationException tls => $"TLS: {tls.Message}",
+            _ => ""
+        };
+        details.Add(string.IsNullOrEmpty(detail) ? type : $"{type} ({Redact(detail, secret)})");
+    }
+    return string.Join(" -> ", details);
 }
