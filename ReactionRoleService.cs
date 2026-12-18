@@ -48,7 +48,7 @@ internal sealed class ReactionRoleService
         return message.Id;
     }
 
-    public async Task AddAsync(SocketTextChannel channel, ulong messageId, IEmote emoji, ulong roleId)
+    public async Task AddAsync(SocketTextChannel channel, ulong messageId, IEmote emoji, ulong roleId, bool button = false)
     {
         await _gate.WaitAsync();
         try
@@ -59,7 +59,13 @@ internal sealed class ReactionRoleService
             if (problem is not null)
                 throw new ArgumentException(problem);
 
-            string key = EmojiKey(emoji);
+            string key = button ? ButtonRoleComponents.Key(emoji) : EmojiKey(emoji);
+            var messageBindings = _store.ForGuild(guild.Id)
+                .Where(b => b.ChannelId == channel.Id && b.MessageId == messageId).ToArray();
+            if (messageBindings.Any(b => ButtonRoleComponents.IsButton(b) != button))
+                throw new ArgumentException("Eine Nachricht kann entweder Reaction Roles oder Button Roles enthalten. Erstelle eine neue Nachricht.");
+            if (button && messageBindings.Length >= ButtonRoleComponents.MaxRoles)
+                throw new ArgumentException("Diese Nachricht hat bereits 20 Rollen. Erstelle weitere Nachrichten.");
             if (_store.Find(channel.Id, messageId, key) is not null)
                 throw new ArgumentException("Dieses Emoji ist auf der Nachricht bereits eingerichtet.");
             if (_store.ForGuild(guild.Id).Any(b => b.RoleId == roleId))
@@ -69,8 +75,20 @@ internal sealed class ReactionRoleService
             if (message is null || message.Author.Id != _client.CurrentUser.Id)
                 throw new ArgumentException("Nutze eine eigene Bot-Nachricht in diesem Kanal (erstellt mit /rr-create).");
 
-            // Erst Emoji testen; nur gültige Zuordnungen speichern.
-            await message.AddReactionAsync(emoji);
+            if (button)
+            {
+                if (message.Components.Count > 0 && !ButtonRoleComponents.HasOnlyPublicButtons(message))
+                    throw new ArgumentException("Die Nachricht hat bereits andere Bedienelemente. Nutze eine neue Bot-Nachricht.");
+                if (message.Reactions.Count > 0)
+                    throw new ArgumentException("Nutze für Button Roles eine neue Nachricht ohne vorhandene Reaktionen.");
+            }
+            else
+            {
+                if (ButtonRoleComponents.HasOnlyPublicButtons(message))
+                    throw new ArgumentException("Diese Nachricht enthält noch Button Roles. Nutze eine neue Nachricht.");
+                // Erst Emoji testen; nur gültige Zuordnungen speichern.
+                await message.AddReactionAsync(emoji);
+            }
             await _store.AddAsync(new ReactionRoleBinding(guild.Id, channel.Id, messageId,
                 key, emoji.ToString() ?? emoji.Name, roleId));
 
@@ -83,12 +101,12 @@ internal sealed class ReactionRoleService
         }
     }
 
-    public async Task RemoveAsync(SocketTextChannel channel, ulong messageId, IEmote emoji)
+    public async Task RemoveAsync(SocketTextChannel channel, ulong messageId, IEmote emoji, bool button = false)
     {
         await _gate.WaitAsync();
         try
         {
-            var binding = _store.Find(channel.Id, messageId, EmojiKey(emoji));
+            var binding = _store.Find(channel.Id, messageId, button ? ButtonRoleComponents.Key(emoji) : EmojiKey(emoji));
             if (binding is null || binding.GuildId != channel.Guild.Id)
                 throw new ArgumentException("Für dieses Emoji wurde keine Zuordnung gefunden.");
 
@@ -166,6 +184,57 @@ internal sealed class ReactionRoleService
                 await member.RemoveRoleAsync(binding.RoleId);
 
             Console.WriteLine($"Rolle {(work.Add ? "vergeben" : "entfernt")}: Server {guild.Id}, Rolle {binding.RoleId}");
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    // Reads a fresh member through REST and serializes all toggles with reaction work and mapping edits.
+    public async Task<(string? Feedback, MessageComponent Panel)> OpenButtonPanelAsync(
+        SocketTextChannel channel, ulong sourceMessageId, ulong userId, ulong? toggleRoleId)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var guild = channel.Guild;
+            var bindings = _store.ForGuild(guild.Id)
+                .Where(b => b.ChannelId == channel.Id && b.MessageId == sourceMessageId &&
+                            ButtonRoleComponents.IsButton(b)).ToArray();
+            if (bindings.Length == 0)
+                throw new ArgumentException("Diese Button-Rollennachricht ist nicht mehr eingerichtet.");
+            var member = await ((IGuild)guild).GetUserAsync(userId, CacheMode.IgnoreCache);
+            if (member is null || member.IsBot)
+                throw new ArgumentException("Deine Servermitgliedschaft konnte nicht geprüft werden.");
+
+            var selected = member.RoleIds.ToHashSet();
+            string? feedback = null;
+            if (toggleRoleId is ulong roleId)
+            {
+                var binding = bindings.FirstOrDefault(b => b.RoleId == roleId);
+                if (binding is null)
+                    throw new ArgumentException("Diese Zuordnung wurde entfernt. Öffne die Rollenübersicht neu.");
+                var role = guild.GetRole(roleId);
+                string? problem = RoleProblem(guild, role);
+                if (problem is not null)
+                    throw new ArgumentException(problem);
+
+                if (selected.Contains(roleId))
+                {
+                    await member.RemoveRoleAsync(roleId);
+                    selected.Remove(roleId);
+                    feedback = $"➖ Rolle {role!.Name} entfernt.";
+                }
+                else
+                {
+                    await member.AddRoleAsync(roleId);
+                    selected.Add(roleId);
+                    feedback = $"✅ Rolle {role!.Name} erhalten.";
+                }
+                MappingChanged?.Invoke(guild.Id, channel.Id, sourceMessageId);
+            }
+            return (feedback, ButtonRoleComponents.Private(guild, bindings, selected));
         }
         finally
         {

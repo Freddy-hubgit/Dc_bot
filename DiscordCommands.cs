@@ -50,6 +50,15 @@ internal sealed class DiscordCommands
                 AdminCommand("rr-remove", "Deaktiviert eine Emoji-Rollen-Zuordnung.")
                     .AddOption("nachrichten-id", ApplicationCommandOptionType.String, "ID der Nachricht in diesem Kanal", isRequired: true)
                     .AddOption("emoji", ApplicationCommandOptionType.String, "Emoji der Zuordnung", isRequired: true),
+                AdminCommand("br-create", "Erstellt eine neue Nachricht für Button Roles.")
+                    .AddOption("text", ApplicationCommandOptionType.String, "Text der Nachricht", isRequired: true),
+                AdminCommand("br-add", "Verknüpft einen Button mit einer Rolle und echtem Zähler.")
+                    .AddOption("nachrichten-id", ApplicationCommandOptionType.String, "ID der eigenen Bot-Nachricht in diesem Kanal", isRequired: true)
+                    .AddOption("emoji", ApplicationCommandOptionType.String, "Unicode-Emoji oder Discord-Emoji", isRequired: true)
+                    .AddOption("rolle", ApplicationCommandOptionType.Role, "Rolle, die vergeben werden soll", isRequired: true),
+                AdminCommand("br-remove", "Deaktiviert eine Button-Rollen-Zuordnung.")
+                    .AddOption("nachrichten-id", ApplicationCommandOptionType.String, "ID der Nachricht in diesem Kanal", isRequired: true)
+                    .AddOption("emoji", ApplicationCommandOptionType.String, "Emoji der Zuordnung", isRequired: true),
                 AdminCommand("rr-refresh", "Aktualisiert die automatischen Rollenzähler dieses Servers."),
                 AdminCommand("rr-list", "Zeigt die konfigurierten Reaction Roles dieses Servers.")
                     .AddOption("seite", ApplicationCommandOptionType.Integer, "Seite der Liste", minValue: 1)
@@ -137,19 +146,26 @@ internal sealed class DiscordCommands
         switch (command.Data.Name)
         {
             case "rr-create":
+            case "br-create":
                 ulong id = await _service.CreateMessageAsync(channel, (string)Option("text"));
+                string addCommand = command.Data.Name == "br-create" ? "/br-add" : "/rr-add";
                 return $"Nachricht erstellt: [Öffnen](https://discord.com/channels/{channel.Guild.Id}/{channel.Id}/{id})\n" +
-                    $"Nachrichten-ID: `{id}`\nFüge jetzt mit /rr-add die Emojis und Rollen hinzu.";
+                    $"Nachrichten-ID: `{id}`\nFüge jetzt mit {addCommand} die Emojis und Rollen hinzu.";
 
             case "rr-add":
+            case "br-add":
+                bool button = command.Data.Name == "br-add";
                 var emoji = ReactionRoleService.ParseEmoji((string)Option("emoji"));
                 var role = (IRole)Option("rolle");
-                await _service.AddAsync(channel, MessageId(), emoji, role.Id);
-                return $"{emoji} → <@&{role.Id}> wurde eingerichtet. Neue Reaktionen vergeben bzw. entfernen die Rolle.";
+                await _service.AddAsync(channel, MessageId(), emoji, role.Id, button);
+                return button
+                    ? $"{emoji} → <@&{role.Id}> wurde eingerichtet. Der Button und sein Zähler erscheinen in wenigen Sekunden."
+                    : $"{emoji} → <@&{role.Id}> wurde eingerichtet. Neue Reaktionen vergeben bzw. entfernen die Rolle.";
 
             case "rr-remove":
+            case "br-remove":
                 await _service.RemoveAsync(channel, MessageId(),
-                    ReactionRoleService.ParseEmoji((string)Option("emoji")));
+                    ReactionRoleService.ParseEmoji((string)Option("emoji")), command.Data.Name == "br-remove");
                 return "Zuordnung deaktiviert. Bestehende Rollen und Reaktionen wurden nicht geändert.";
 
             case "rr-refresh":
@@ -159,7 +175,7 @@ internal sealed class DiscordCommands
             case "rr-list":
                 var roles = _service.List(channel.Guild.Id);
                 if (roles.Count == 0)
-                    return "Noch keine Reaction Roles eingerichtet.";
+                    return "Noch keine Reaction oder Button Roles eingerichtet.";
 
                 const int pageSize = 10;
                 int pages = (roles.Count + pageSize - 1) / pageSize;
@@ -168,8 +184,8 @@ internal sealed class DiscordCommands
                     return $"Bitte wähle eine Seite von 1 bis {pages}.";
 
                 var rows = roles.Skip(((int)requested - 1) * pageSize).Take(pageSize)
-                    .Select(b => $"{b.EmojiDisplay} → <@&{b.RoleId}> · [Nachricht](https://discord.com/channels/{b.GuildId}/{b.ChannelId}/{b.MessageId})");
-                return $"**Reaction Roles ({roles.Count}) – Seite {requested}/{pages}**\n" + string.Join("\n", rows);
+                    .Select(b => $"{(ButtonRoleComponents.IsButton(b) ? "Button" : "Reaktion")} · {b.EmojiDisplay} → <@&{b.RoleId}> · [Nachricht](https://discord.com/channels/{b.GuildId}/{b.ChannelId}/{b.MessageId})");
+                return $"**Rollenzuordnungen ({roles.Count}) – Seite {requested}/{pages}**\n" + string.Join("\n", rows);
 
             default:
                 return "Unbekannter Befehl.";
