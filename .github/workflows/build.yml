@@ -27,3 +27,25 @@ jobs:
           printf '%s\n' "$output"
           test "$status" -eq 1
           grep -q 'DISCORD_TOKEN fehlt' <<< "$output"
+      - name: Dashboard HTTP smoke test
+        run: |
+          docker run -d --name dc-web-ci -p 127.0.0.1:18080:8080 -e PORT=8080 dc-bot:ci --dashboard-preview
+          trap 'docker logs dc-web-ci; docker rm -f dc-web-ci' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/healthz; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18080/ | grep -q 'Bot Studio'
+          curl -fsS http://127.0.0.1:18080/styles.css -o /tmp/dc-style.css
+          grep -q -- '--surface' /tmp/dc-style.css
+          curl -fsS http://127.0.0.1:18080/app.js -o /tmp/dc-app.js
+          grep -q 'loadGuilds' /tmp/dc-app.js
+          curl -fsS http://127.0.0.1:18080/api/session | grep -q '"configured":false'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/guilds)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/auth/login)" = 503
+          npm install --prefix "$RUNNER_TEMP/dc-ui" --no-save --ignore-scripts playwright@1.58.2
+          CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then
+            "$RUNNER_TEMP/dc-ui/node_modules/.bin/playwright" install chromium
+          fi
+          CHROME_PATH="$CHROME_PATH" NODE_PATH="$RUNNER_TEMP/dc-ui/node_modules" node tests/dashboard-ui.cjs

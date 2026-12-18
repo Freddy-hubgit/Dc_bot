@@ -101,18 +101,23 @@ internal sealed class ReactionRoleService
         }
     }
 
-    public async Task RemoveAsync(SocketTextChannel channel, ulong messageId, IEmote emoji, bool button = false)
+    public Task RemoveAsync(SocketTextChannel channel, ulong messageId, IEmote emoji, bool button = false) =>
+        RemoveBindingAsync(channel.Guild.Id, channel.Id, messageId,
+            button ? ButtonRoleComponents.Key(emoji) : EmojiKey(emoji));
+
+    // Allows cleaning up a persisted mapping even if the original channel was deleted.
+    public async Task RemoveBindingAsync(ulong guildId, ulong channelId, ulong messageId, string key)
     {
         await _gate.WaitAsync();
         try
         {
-            var binding = _store.Find(channel.Id, messageId, button ? ButtonRoleComponents.Key(emoji) : EmojiKey(emoji));
-            if (binding is null || binding.GuildId != channel.Guild.Id)
+            var binding = _store.Find(channelId, messageId, key);
+            if (binding is null || binding.GuildId != guildId)
                 throw new ArgumentException("Für dieses Emoji wurde keine Zuordnung gefunden.");
 
             await _store.RemoveAsync(binding);
-            MappingChanged?.Invoke(channel.Guild.Id, channel.Id, messageId);
-            Console.WriteLine($"Reaction Role deaktiviert: Nachricht {messageId}, Rolle {binding.RoleId}");
+            MappingChanged?.Invoke(guildId, channelId, messageId);
+            Console.WriteLine($"Rollenzuordnung deaktiviert: Nachricht {messageId}, Rolle {binding.RoleId}");
         }
         finally
         {
@@ -242,7 +247,7 @@ internal sealed class ReactionRoleService
         }
     }
 
-    private static string? RoleProblem(SocketGuild guild, SocketRole? role)
+    internal static string? RoleProblem(SocketGuild guild, SocketRole? role)
     {
         if (role is null || role.Id == guild.Id || role.IsManaged)
             return "Diese Rolle ist nicht verfügbar oder wird von Discord verwaltet.";
