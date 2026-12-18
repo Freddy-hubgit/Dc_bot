@@ -1,0 +1,12 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+.env
+.env.*
+data/
+*.tmp
+*.db
+*.db-wal
+*.db-shm

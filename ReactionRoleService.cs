@@ -1,0 +1,191 @@
+using Discord;
+using Discord.WebSocket;
+using System.Threading.Channels;
+
+namespace DcBot;
+
+internal sealed class ReactionRoleService
+{
+    private readonly DiscordSocketClient _client;
+    private readonly ReactionRoleStore _store;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Channel<ReactionWork> _queue = Channel.CreateUnbounded<ReactionWork>(
+        new UnboundedChannelOptions { SingleReader = true, AllowSynchronousContinuations = false });
+
+    private sealed record ReactionWork(ReactionRoleBinding Binding, ulong UserId, bool Add);
+
+    public ReactionRoleService(DiscordSocketClient client, ReactionRoleStore store)
+    {
+        _client = client;
+        _store = store;
+    }
+
+    public static string EmojiKey(IEmote emoji) => emoji is Emote custom
+        ? $"custom:{custom.Id}"
+        : "unicode:" + emoji.Name.Replace("\uFE0F", "").Replace("\uFE0E", "");
+
+    public static IEmote ParseEmoji(string value)
+    {
+        value = value.Trim();
+        if (Emote.TryParse(value, out var custom))
+            return custom;
+        if (value.Length == 0 || value.Length > 64 || value.Any(char.IsWhiteSpace) ||
+            value.Any(c => c is '<' or '>') || !value.Any(c => c > 127))
+            throw new ArgumentException("Gib ein echtes Emoji oder ein Discord-Emoji wie <:name:123456789> ein.");
+        return new Emoji(value);
+    }
+
+    public IReadOnlyList<ReactionRoleBinding> List(ulong guildId) => _store.ForGuild(guildId);
+
+    public async Task<ulong> CreateMessageAsync(SocketTextChannel channel, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 2000)
+            throw new ArgumentException("Der Text muss 1 bis 2000 Zeichen lang sein.");
+
+        var message = await channel.SendMessageAsync(text, allowedMentions: AllowedMentions.None);
+        return message.Id;
+    }
+
+    public async Task AddAsync(SocketTextChannel channel, ulong messageId, IEmote emoji, ulong roleId)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var guild = channel.Guild;
+            var role = guild.GetRole(roleId);
+            string? problem = RoleProblem(guild, role);
+            if (problem is not null)
+                throw new ArgumentException(problem);
+
+            string key = EmojiKey(emoji);
+            if (_store.Find(channel.Id, messageId, key) is not null)
+                throw new ArgumentException("Dieses Emoji ist auf der Nachricht bereits eingerichtet.");
+            if (_store.ForGuild(guild.Id).Any(b => b.RoleId == roleId))
+                throw new ArgumentException("Diese Rolle ist auf diesem Server bereits einem Emoji zugeordnet.");
+
+            var message = await channel.GetMessageAsync(messageId) as IUserMessage;
+            if (message is null || message.Author.Id != _client.CurrentUser.Id)
+                throw new ArgumentException("Nutze eine eigene Bot-Nachricht in diesem Kanal (erstellt mit /rr-create).");
+
+            // Erst Emoji testen; nur gültige Zuordnungen speichern.
+            await message.AddReactionAsync(emoji);
+            _store.Add(new ReactionRoleBinding(guild.Id, channel.Id, messageId,
+                key, emoji.ToString() ?? emoji.Name, roleId));
+
+            Console.WriteLine($"Reaction Role eingerichtet: Server {guild.Id}, Nachricht {messageId}, Rolle {roleId}");
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task RemoveAsync(SocketTextChannel channel, ulong messageId, IEmote emoji)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var binding = _store.Find(channel.Id, messageId, EmojiKey(emoji));
+            if (binding is null || binding.GuildId != channel.Guild.Id)
+                throw new ArgumentException("Für dieses Emoji wurde keine Zuordnung gefunden.");
+
+            _store.Remove(binding);
+            Console.WriteLine($"Reaction Role deaktiviert: Nachricht {messageId}, Rolle {binding.RoleId}");
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public Task Enqueue(ulong messageId, ulong channelId, SocketReaction reaction, bool add)
+    {
+        if (reaction.UserId == _client.CurrentUser?.Id)
+            return Task.CompletedTask;
+
+        var binding = _store.Find(channelId, messageId, EmojiKey(reaction.Emote));
+        if (binding is not null)
+            _queue.Writer.TryWrite(new ReactionWork(binding, reaction.UserId, add));
+
+        // Keine REST-Anfragen im Gateway-Eventhandler blockieren.
+        return Task.CompletedTask;
+    }
+
+    public async Task RunAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await foreach (var work in _queue.Reader.ReadAllAsync(cancellationToken))
+            {
+                try
+                {
+                    await ApplyAsync(work);
+                }
+                catch (Exception error)
+                {
+                    Console.WriteLine($"Rollenänderung fehlgeschlagen: {error.GetType().Name}, Rolle {work.Binding.RoleId}. Prüfe Rechte und Hierarchie.");
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+    }
+
+    private async Task ApplyAsync(ReactionWork work)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var binding = work.Binding;
+            // Entfernte Zuordnungen lösen keine nachträglichen Rollenänderungen aus.
+            if (_store.Find(binding.ChannelId, binding.MessageId, binding.EmojiKey) != binding)
+                return;
+
+            var guild = _client.GetGuild(binding.GuildId);
+            if (guild is null)
+                return;
+            var role = guild.GetRole(binding.RoleId);
+            string? problem = RoleProblem(guild, role);
+            if (problem is not null)
+            {
+                Console.WriteLine($"Rollenänderung übersprungen ({binding.RoleId}): {problem}");
+                return;
+            }
+
+            // Bei nicht gecachten Mitgliedern lädt Discord.Net das Mitglied per REST.
+            var member = await ((IGuild)guild).GetUserAsync(work.UserId, CacheMode.AllowDownload);
+            if (member is null || member.IsBot)
+                return;
+
+            if (work.Add)
+                await member.AddRoleAsync(binding.RoleId);
+            else
+                await member.RemoveRoleAsync(binding.RoleId);
+
+            Console.WriteLine($"Rolle {(work.Add ? "vergeben" : "entfernt")}: Server {guild.Id}, Rolle {binding.RoleId}");
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static string? RoleProblem(SocketGuild guild, SocketRole? role)
+    {
+        if (role is null || role.Id == guild.Id || role.IsManaged)
+            return "Diese Rolle ist nicht verfügbar oder wird von Discord verwaltet.";
+        var bot = guild.CurrentUser;
+        if (!bot.GuildPermissions.ManageRoles)
+            return "Dem Bot fehlt die Berechtigung 'Rollen verwalten'.";
+        if (role.Position >= bot.Hierarchy)
+            return "Die Bot-Rolle muss in den Servereinstellungen über der Zielrolle stehen.";
+
+        var p = role.Permissions;
+        if (p.Administrator || p.ManageRoles || p.ManageGuild || p.ManageChannels ||
+            p.ManageWebhooks || p.KickMembers || p.BanMembers || p.ManageMessages ||
+            p.ModerateMembers || p.ManageNicknames || p.ViewAuditLog ||
+            p.MentionEveryone || p.MuteMembers || p.DeafenMembers || p.MoveMembers)
+            return "Rollen mit Verwaltungs- oder Moderationsrechten sind hier nicht erlaubt.";
+
+        return null;
+    }
+}
