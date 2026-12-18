@@ -76,6 +76,25 @@ internal static class Dashboard
         var app = builder.Build();
         app.Use(async (http, next) =>
         {
+            // Railway terminates TLS before forwarding HTTP to Kestrel. ASP.NET antiforgery
+            // requires Request.IsHttps when its cookies are Secure. Accept only the configured
+            // canonical public authority and Railway's HTTPS indication; never use forwarded
+            // headers to construct redirects or choose the authorization origin.
+            if (config.Enabled && !http.Request.IsHttps)
+            {
+                string authority = new Uri(config.Origin!).Authority;
+                bool knownHost = string.Equals(http.Request.Host.Value, authority, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(http.Request.Headers["X-Forwarded-Host"].ToString(), authority, StringComparison.OrdinalIgnoreCase);
+                if (knownHost && string.Equals(http.Request.Headers["X-Forwarded-Proto"].ToString(), "https", StringComparison.OrdinalIgnoreCase))
+                    http.Request.Scheme = "https";
+                else if (http.Request.Path.StartsWithSegments("/api") || http.Request.Path.StartsWithSegments("/auth"))
+                {
+                    http.Response.StatusCode = 400;
+                    await http.Response.WriteAsJsonAsync(new { error = "Nutze die konfigurierte HTTPS-Dashboard-Adresse." });
+                    return;
+                }
+            }
+
             http.Response.Headers["X-Content-Type-Options"] = "nosniff";
             http.Response.Headers["Referrer-Policy"] = "no-referrer";
             http.Response.Headers["X-Frame-Options"] = "DENY";
