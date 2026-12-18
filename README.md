@@ -1,7 +1,7 @@
-# Dc_bot – v0.4 (Button Roles)
+# Dc_bot – v0.5 (Web-Dashboard)
 
 Ein eigener C#-Discord-Bot für Reaction Roles (.NET 8, Discord.Net).
-Die Verwaltung erfolgt über Discord-Slash-Befehle; die Hosting-Konsole dient für Start, Stopp, Neustart und Logs.
+Die Verwaltung erfolgt über das Web-Dashboard oder Discord-Slash-Befehle; die Hosting-Konsole dient für Start, Stopp, Neustart und Logs.
 
 ## Einrichtung
 
@@ -29,16 +29,40 @@ Ohne `DATABASE_URL` verwendet der Bot weiterhin lokal JSON. Ist `DATABASE_URL` g
 
 1. Stoppe den Bot auf anderen Hostern, damit nicht zwei Instanzen denselben Token verwenden.
 2. Erstelle auf [Railway](https://railway.com/new) ein Projekt über **Deploy from GitHub repo** und wähle `Freddy-hubgit/Dc_bot` (Branch `main`).
-3. Railway soll das Dockerfile im Repository erkennen. Build- und Startbefehl leer lassen und keinen öffentlichen Port oder HTTP-Healthcheck konfigurieren.
+3. Railway soll das Dockerfile im Repository erkennen. Build- und Startbefehl leer lassen. Der Webserver lauscht auf `PORT` (Standard 8080); ein optionaler HTTP-Healthcheck ist `/healthz`.
 4. Im Dienst unter **Variables** die Variable `DISCORD_TOKEN` mit dem Discord-Bot-Token anlegen. Nicht an GitHub übertragen.
 5. Deployen und in den Logs auf `Online als ...` und die Registrierung der Slash-Befehle achten.
 6. In Discord `/ping` testen.
 
-Das Dockerfile nutzt .NET 8 zum Build und eine separate Runtime zum Start; NuGet wird beim laufenden Bot nicht benötigt. Standardmäßig läuft der Bot ohne Root-Rechte.
+Das Dockerfile nutzt .NET 8 zum Build und die ASP.NET-Core-Runtime zum Start; NuGet wird beim laufenden Bot nicht benötigt. Standardmäßig läuft der Bot ohne Root-Rechte.
 
 **Bei Verwendung des JSON-Speichers:** Ohne Volume sind die Daten im Container nicht dauerhaft. Für die JSON-Zuordnungen ein Railway-Volume auf `/app/data` einbinden, bevor du dauerhaft Reaction Roles konfigurierst. Falls Railway dem Container den Schreibzugriff auf das Volume verweigert, unterstützt Railway laut eigener Dokumentation `RAILWAY_RUN_UID=0` als Umgebungsvariable; damit läuft der Prozess allerdings mit Root-Rechten im Container. Prüfe danach, dass die Zuordnungen einen Neustart überstehen. Bei gesetzter DATABASE_URL speichert der Bot stattdessen in PostgreSQL.
 
 Der kostenlose Tarif deckt nur eine begrenzte Menge an Ressourcen ab. Kontrolliere den Verbrauch im Usage-Bereich. Wenn das Guthaben aufgebraucht ist, kann der Bot bis zum nächsten Abrechnungszeitraum stoppen.
+
+## Web-Dashboard einrichten
+
+Bot und Webserver laufen im selben Railway-Dienst. Es ist kein zusätzlicher Hosting-Dienst oder eine weitere Datenbank nötig. Die bisherige Bot-Konfiguration bleibt bestehen.
+
+1. In Railway den Dienst `Dc_bot` öffnen, unter **Settings → Networking → Public Networking** auf **Generate Domain** klicken. Zielport: `8080`, falls keine andere `PORT`-Variable gesetzt ist.
+2. Die HTTPS-Adresse des Dienstes kopieren, z. B. `https://dein-bot.up.railway.app` (nicht die GitHub-URL).
+3. Im [Discord Developer Portal](https://discord.com/developers/applications) die bestehende Bot-Anwendung öffnen. Unter **OAuth2 → Redirects** die exakte Adresse `https://dein-bot.up.railway.app/auth/callback` mit deiner eigenen Domain hinzufügen und speichern.
+4. Im Railway-Dienst unter **Variables** ergänzen:
+
+   | Variable | Wert |
+   |---|---|
+   | `PORT` | `8080` (falls Railway einen anderen Port vorgibt, diesen verwenden) |
+   | `DASHBOARD_URL` | HTTPS-Adresse ohne Pfad |
+   | `DISCORD_CLIENT_ID` | Application ID / Client ID der Bot-Anwendung |
+   | `DISCORD_CLIENT_SECRET` | Client Secret aus Discord OAuth2 – geheim! |
+
+   Der Client Secret ist nicht der Bot-Token. `DISCORD_TOKEN` und `DATABASE_URL` bleiben unverändert. Zugangsdaten ausschließlich in Railway hinterlegen, nie in GitHub oder im Chat.
+
+5. Deployment starten, Domain öffnen und **Mit Discord anmelden** auswählen. Ausschließlich Administratoren der verbundenen Discord-Server sehen ihre Server und dürfen Änderungen durchführen.
+
+Im Dashboard kannst du Button- und Reaction-Rollennachrichten erstellen, Text bearbeiten, Zuordnungen hinzufügen oder entfernen und die Zähler abfragen. Die Steuerung nutzt direkt die Bot-Funktionen; es sind keine externen Neon-Schreibzugriffe oder Neustarts für Rollenänderungen nötig. Eine entfernte Zuordnung entfernt nicht die bereits vergebenen Rollen. Bestehende Nachrichten werden nicht automatisch gelöscht. Die Discord-Zähler werden weiterhin automatisch aktualisiert; im Dashboard lädt **Aktualisieren** die aktuellen Werte.
+
+Die Discord-Anmeldung nutzt OAuth2 mit `identify`, einem kurzlebigen State und sicheren HttpOnly-Sitzungscookies. OAuth- und Bot-Tokens werden niemals an die Browser-Oberfläche übergeben. Adminrechte werden für jede API-Anfrage erneut bei Discord geprüft; Änderungen sind zusätzlich gegen CSRF geschützt. Nach einem Neustart ist eine erneute Anmeldung erforderlich. Ohne gültige OAuth-Konfiguration erscheint nur die Einrichtungsansicht, und die Anmelde-/Adminfunktionen bleiben deaktiviert.
 
 ### FadeHost (Alternative)
 

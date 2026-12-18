@@ -7,7 +7,7 @@ COPY . .
 RUN dotnet publish DiscordBot.csproj -c Release --no-restore -o /out /p:UseAppHost=false
 
 # The running bot only requires the .NET runtime, not the SDK or NuGet.
-FROM mcr.microsoft.com/dotnet/runtime:8.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
 WORKDIR /app
 COPY --from=build /out/ ./
 RUN mkdir -p /app/data && chown app:app /app/data

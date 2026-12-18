@@ -8,6 +8,18 @@ using System.Net.WebSockets;
 using System.Security.Authentication;
 using System.Text.RegularExpressions;
 
+// Read-only preview used by CI. It has no Discord login, database connection or working authorization.
+if (args.Contains("--dashboard-preview", StringComparer.Ordinal))
+{
+    using var previewClient = new DiscordSocketClient();
+    var previewStore = new ReactionRoleStore(Path.Combine(Path.GetTempPath(), "dc-dashboard-preview"));
+    var previewService = new ReactionRoleService(previewClient, previewStore);
+    var previewCounters = new RoleCounterService(previewClient, previewStore);
+    await using var preview = Dashboard.Create(previewClient, previewService, previewCounters, preview: true);
+    await preview.RunAsync();
+    return 0;
+}
+
 string? token = Environment.GetEnvironmentVariable("DISCORD_TOKEN");
 if (string.IsNullOrWhiteSpace(token))
 {
@@ -125,12 +137,17 @@ try
     await client.LoginAsync(TokenType.Bot, token);
     await client.StartAsync();
 
+    await using var dashboard = Dashboard.Create(client, service, counters);
+    using var lifetimeRegistration = dashboard.Lifetime.ApplicationStopping.Register(shutdown.Cancel);
+    await dashboard.StartAsync(shutdown.Token);
+
     try
     {
         await Task.Delay(Timeout.Infinite, shutdown.Token);
     }
     catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }
 
+    await dashboard.StopAsync();
     await client.StopAsync();
     await Task.WhenAll(worker, counterWorker);
     return 0;

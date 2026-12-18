@@ -1,0 +1,88 @@
+// Browser smoke test against the read-only preview; Discord data is explicitly mocked.
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+(async () => {
+  const browser = await chromium.launch({
+    ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
+    headless: true, args: ["--no-sandbox"]
+  });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const errors = [];
+    page.on("pageerror", e => errors.push(String(e)));
+    let loggedIn = false;
+    const g = "731000000000000001", channel = "731000000000000002", message = "731000000000000003";
+    const gaming = "731000000000000004", pvp = "731000000000000005", news = "731000000000000006";
+    const data = {
+      id: g, name: "Testserver", members: 132, complete: true,
+      channels: [{ id: channel, name: "rollen", reactions: true, embeds: true }],
+      roles: [{ id: gaming, name: "Gaming", assigned: true }, { id: pvp, name: "PvP", assigned: true },
+        { id: news, name: "News", assigned: false }],
+      messages: [{ id: message, channelId: channel, channel: "rollen", mode: "buttons",
+        roles: [{ id: gaming, name: "Gaming", emoji: "🎮", count: 24 },
+          { id: pvp, name: "PvP", emoji: "🏆", count: 16 }] }]
+    };
+    let text = "Wähle die Rollen, die zu dir passen!";
+    let created = null;
+    await page.route("**/api/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      const method = route.request().method();
+      let body;
+      if (path === "/api/session")
+        body = loggedIn ? { configured: true, authenticated: true, online: true, user: { name: "Freddy" }, csrf: "ui-test" } :
+          { configured: true, authenticated: false, online: true };
+      else if (path === "/api/guilds") body = [{ id: g, name: data.name }];
+      else if (path === "/api/guilds/" + g) body = data;
+      else if (method === "POST" && path.endsWith("/roles")) {
+        const p = route.request().postDataJSON(); assert.equal(route.request().headers()["x-csrf-token"], "ui-test");
+        const role = data.roles.find(r => r.id === p.roleId); role.assigned = true;
+        data.messages[0].roles.push({ id: role.id, name: role.name, emoji: p.emoji, count: 0 });
+        body = { success: true };
+      } else if (method === "POST" && path.endsWith("/remove")) {
+        const p = route.request().postDataJSON();
+        data.roles.find(r => r.id === p.roleId).assigned = false;
+        data.messages[0].roles = data.messages[0].roles.filter(r => r.id !== p.roleId);
+        body = { success: true };
+      } else if (method === "POST" && path.endsWith("/messages")) {
+        created = route.request().postDataJSON();
+        const id = "731000000000000008", role = data.roles.find(r => r.id === created.roleId);
+        role.assigned = true;
+        data.messages.push({ id, channelId: channel, channel: "rollen", mode: created.mode,
+          roles: [{ id: role.id, name: role.name, emoji: created.emoji, count: 0 }] });
+        body = { id, channelId: channel, mode: created.mode };
+      } else if (method === "GET" && path.endsWith("/" + message)) body = { text };
+      else if (method === "GET" && path.endsWith("/731000000000000008")) body = { text: created.text };
+      else if (method === "PUT" && path.endsWith("/" + message)) {
+        text = route.request().postDataJSON().text; body = { success: true };
+      } else body = { success: true };
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    });
+    await page.goto(process.env.UI_URL || "http://127.0.0.1:18080/");
+    await page.locator("#login:visible").waitFor();
+    assert.equal(await page.locator("#login-link").isVisible(), true);
+    loggedIn = true;
+    await page.reload(); await page.locator("#edit-form").waitFor();
+    await page.locator("#add-role").selectOption(news); await page.locator("#add-emoji").fill("🔔");
+    await page.locator("#add-form button").click();
+    await page.locator('[data-role="' + news + '"]').waitFor();
+    await page.locator("#edit-text").fill("Test aktualisiert");
+    await page.locator("#edit-form button").click();
+    await page.waitForFunction(() => document.getElementById("toast").textContent.includes("gespeichert"));
+    assert.equal(text, "Test aktualisiert");
+    page.on("dialog", dialog => dialog.accept());
+    await page.locator('[data-role="' + news + '"]').click();
+    await page.locator('[data-role="' + news + '"]').waitFor({ state: "detached" });
+    await page.locator("#new-message").click(); await page.locator("#create-form").waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+    await page.locator("#create-channel").selectOption(channel);
+    await page.locator("#create-text").fill("Testnachricht");
+    await page.locator("#create-role").selectOption(news);
+    await page.locator("#create-form button").click();
+    await page.waitForFunction(() => document.getElementById("toast").textContent.includes("Rollennachricht erstellt"));
+    assert.equal(created.mode, "buttons");
+    assert.equal(created.text, "Testnachricht");
+    assert.deepEqual(errors, []);
+    console.log("Dashboard UI smoke passed: login, list, add/remove, edit, create, mobile.");
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });
