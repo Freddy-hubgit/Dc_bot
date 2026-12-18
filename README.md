@@ -1,0 +1,64 @@
+# Dc_bot – v0.1
+
+Ein eigener C#-Discord-Bot für Reaction Roles (.NET 8, Discord.Net).
+Die Verwaltung erfolgt über Discord-Slash-Befehle; die Hosting-Konsole dient für Start, Stopp, Neustart und Logs.
+
+## Einrichtung
+
+1. Im [Discord Developer Portal](https://discord.com/developers/applications) deine Anwendung öffnen.
+2. Unter **Bot → Privileged Gateway Intents** den **Server Members Intent** aktivieren. Presence Intent und Message Content Intent sind nicht nötig.
+3. Den Bot per Guild Install mit den Scopes **bot** und **applications.commands** einladen.
+4. Rechte: Rollen verwalten, Kanäle ansehen, Nachrichten senden, Nachrichtenverlauf lesen, Reaktionen hinzufügen. Für fremde Server-Emojis ggf. externe Emojis verwenden. Administrator ist für den Bot nicht nötig.
+5. Die Bot-Rolle in der Rollenliste über die zu vergebenden Kit-Rollen verschieben. Gib ausschließlich ungefährliche, öffentlich wählbare Rollen frei, auch hinsichtlich kanalspezifischer Rechte.
+6. Den Token ausschließlich bei FadeHost hinterlegen (Umgebungsvariable `DISCORD_TOKEN`).
+
+### FadeHost
+
+| Einstellung | Wert |
+|---|---|
+| Repository | `https://github.com/Freddy-hubgit/Dc_bot.git` |
+| Branch | `main` |
+| Language | C# / .NET |
+| Build command | `dotnet build DiscordBot.csproj -c Release` |
+| Start command | `dotnet bin/Release/net8.0/DiscordBot.dll` |
+
+Optional: Setze `BOT_DATA_DIR` auf ein persistentes, beschreibbares Verzeichnis, falls FadeHost einen persistenten Speicher bereitstellt. Ohne Variable verwendet der Bot `data/` im Arbeitsverzeichnis. Die Datei `reaction-roles.json` enthält nur Zuordnungen und wird bei jeder Änderung geschrieben. Bei einem Deployment, das den Arbeitsordner löscht, können sie verlorengehen; deshalb vorher die Persistenz mit einem Neustart testen und ggf. sichern.
+
+### Lokal
+
+Voraussetzung: .NET 8 SDK. In PowerShell:
+
+    $env:DISCORD_TOKEN = "<dein Token>" # Nur lokal setzen, nie ins Repository übernehmen.
+    dotnet build -c Release
+    dotnet run --project DiscordBot.csproj
+
+## Befehle
+
+Alle `rr-*`-Befehle dürfen nur Serveradministratoren in Textkanälen verwenden.
+
+| Befehl | Funktion |
+|---|---|
+| `/ping` | Verfügbarkeit prüfen |
+| `/rr-create text:<Text>` | Eine eigene Rollennachricht erstellen und deren ID erhalten |
+| `/rr-add nachrichten-id:<ID> emoji:<Emoji> rolle:<Rolle>` | Emoji hinzufügen und mit Rolle verknüpfen |
+| `/rr-list seite:<optional>` | Alle Zuordnungen anzeigen |
+| `/rr-remove nachrichten-id:<ID> emoji:<Emoji>` | Die Zuordnung deaktivieren |
+
+Beispiel: `/rr-create text:Wähle deine Kits!` in den Rollenkanal eingeben, die ausgegebene ID kopieren, dann `/rr-add` mit der ID, ⚔️ und der Sword-Rolle ausführen. Für weitere Rollen wiederholen. Die Befehle `rr-add` und `rr-remove` werden im Kanal der Rollennachricht ausgeführt.
+
+## Grenzen dieser Version
+
+- Neue Reaktionen auf eigenen Bot-Nachrichten vergeben Rollen, das Entfernen der Reaktion entfernt sie.
+- Jede Zielrolle ist pro Server einmal zuordenbar; mehrere Nachrichten mit unterschiedlichen Rollen sind möglich.
+- Benutzerdefinierte und Unicode-Emojis werden unterstützt. Bei benutzerdefinierten Emojis kann auch das Format `<:name:id>` / `<a:name:id>` genutzt werden.
+- `/rr-remove` ändert die Zuordnung, nicht bereits vergebene Rollen oder bestehende Reaktionen.
+- Offline verpasste Events, bereits bestehende Reaktionen, das massenhafte Löschen von Reaktionen und Änderungen durch Onboarding werden noch nicht synchronisiert.
+- Normale Discord-Reaktionszähler sind keine Rollenzähler und können nicht entsprechend verändert werden.
+- Carl-bot und den eigenen Bot nicht gleichzeitig dieselben Rollen verwalten lassen. Zum Testen zuerst eine separate Nachricht und unkritische Testrolle nutzen.
+
+## Weiterentwicklung
+
+- Echte Rollenzähler auf Basis der Discord-Mitgliedsrollen.
+- Synchronisierung mit Änderungen durch Onboarding.
+- Eigenes Web-Dashboard mit Discord-OAuth2-Anmeldung, serverseitiger Berechtigungsprüfung und einer Schnittstelle zum Bot. Der Bot-Token darf niemals im Browser ankommen.
+- Die Zuordnungen sind in `ReactionRoleStore.cs`, die Rollengeschäftslogik in `ReactionRoleService.cs`, die Discord-Verwaltung in `DiscordCommands.cs` und der Start in `Program.cs` gekapselt.
