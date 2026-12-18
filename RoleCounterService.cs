@@ -196,7 +196,7 @@ internal sealed class RoleCounterService
             return;
         }
 
-        if (await channel.GetMessageAsync(key.MessageId, CacheMode.AllowDownload) is not IUserMessage message ||
+        if (await channel.GetMessageAsync(key.MessageId) is not IUserMessage message ||
             message.Author.Id != _client.CurrentUser.Id)
         {
             _lastRendered.Remove(key);
