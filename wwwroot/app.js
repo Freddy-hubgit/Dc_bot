@@ -26,8 +26,7 @@ function setStatus(online) {
   $("gateway-status").classList.toggle("online", online);
   $("gateway-status").innerHTML = "<i></i>";
   $("gateway-status").append(document.createTextNode(online ? "Bot online" : "Bot verbindet sich"));
-  $("sidebar-status").textContent = online ? "Verbunden" : "Verbindung ausstehend";
-  document.querySelector(".side-status").classList.toggle("online", online);
+
 }
 async function api(url, method = "GET", data = undefined) {
   const options = { method, credentials: "same-origin", cache: "no-store", headers: {} };
@@ -97,7 +96,7 @@ async function init() {
   }
 }
 async function loadGuilds() {
-  show("guild-content", false); show("guild-empty", true);
+  show("guild-content", false); show("library-panel", false); show("guild-empty", true);
   $("guild-empty").textContent = "Server werden geladen …";
   try {
     const guilds = await api("/api/guilds");
@@ -121,7 +120,8 @@ async function switchGuild(id) {
   state.createWarning = null;
   state.view = "create"; state.data = null; state.revision++;
   sessionStorage.setItem("botstudio-guild", id);
-  show("guild-content", false); show("guild-empty", true);
+  show("guild-content", false); show("library-panel", false); show("guild-empty", true);
+  $("message-search").value = "";
   $("guild-empty").textContent = "Serverdaten werden geladen …";
   try {
     await loadData();
@@ -145,12 +145,12 @@ async function loadData() {
       state.pending = { ...state.active, roles: [] }; state.active = state.pending;
     }
   }
-  show("guild-empty", false); show("guild-content", true); render();
+  show("guild-empty", false); show("library-panel", true); show("guild-content", true); render();
 }
 function render() {
   const data = state.data;
   if (!data) return;
-  $("guild-breadcrumb").textContent = data.name + " / Rollenverwaltung";
+  $("guild-breadcrumb").textContent = data.name;
   $("metric-messages").textContent = fmt(data.messages.length);
   $("metric-roles").textContent = fmt(data.messages.reduce((n, m) => n + m.roles.length, 0));
   $("metric-members").textContent = fmt(data.members);
@@ -162,21 +162,28 @@ function render() {
 function renderList() {
   const messages = [...state.data.messages];
   if (state.pending && !messages.some(m => sameMessage(m, state.pending))) messages.push(state.pending);
-  $("list-count").textContent = messages.length;
+  const query = $("message-search").value.trim().toLocaleLowerCase("de");
+  const visible = query ? messages.filter(m => [m.channel, m.id, modeName(m.mode),
+    ...m.roles.flatMap(role => [role.name, role.emoji])].join(" ").toLocaleLowerCase("de").includes(query)) : messages;
+  $("list-count").textContent = query ? visible.length + "/" + messages.length : messages.length;
   const list = $("message-list");
   list.replaceChildren();
-  if (!messages.length) {
-    list.innerHTML = '<div class="empty-list">Noch keine Rollennachrichten. Erstelle rechts deine erste.</div>';
+  if (!visible.length) {
+    list.innerHTML = '<div class="empty-list">' + (messages.length ? "Keine passenden Nachrichten gefunden." :
+      "Noch keine Rollennachrichten. Erstelle eine neue Nachricht.") + '</div>';
     return;
   }
-  for (const m of messages) {
+  for (const m of visible) {
     const button = document.createElement("button"); button.type = "button";
-    button.className = "message-card" + (state.view === "detail" && sameMessage(m, state.active) ? " selected" : "");
-    button.innerHTML = '<span class="message-title"># ' + escape(m.channel) + '</span>' +
-      '<span class="message-meta"><span>' + escape(m.roles.length ? m.roles.map(r => r.name).slice(0, 2).join(", ") +
-      (m.roles.length > 2 ? " +" + (m.roles.length - 2) : "") : "Keine Zuordnungen") + '</span></span>' +
+    const selected = state.view === "detail" && sameMessage(m, state.active);
+    button.className = "message-card" + (selected ? " selected" : "");
+    button.setAttribute("aria-pressed", String(selected));
+    button.innerHTML = '<span class="message-channel-icon" aria-hidden="true">#</span><span class="message-info">' +
+      '<span class="message-title">' + escape(m.channel) + '</span>' +
+      '<span class="message-roles">' + escape(m.roles.length ? m.roles.map(r => r.name).slice(0, 3).join(", ") +
+      (m.roles.length > 3 ? " +" + (m.roles.length - 3) : "") : "Keine Zuordnungen") + '</span>' +
       '<span class="message-meta"><span class="tag ' + (m.mode === "buttons" ? "button-mode" : "") + '">' +
-      modeName(m.mode) + '</span><span>' + m.roles.length + ' Rollen</span></span>';
+      modeName(m.mode) + '</span><span>' + m.roles.length + (m.roles.length === 1 ? ' Rolle' : ' Rollen') + '</span></span></span>';
     button.addEventListener("click", () => { if (!state.busy) openMessage(m); });
     list.append(button);
   }
@@ -190,13 +197,16 @@ function createEmojiKey(emoji) {
 function createView() {
   const editor = $("editor");
   editor.innerHTML = '<div class="editor-header"><div><h2>Neue Rollennachricht</h2><p>Erstelle eine Nachricht mit einer oder mehreren Rollenzuordnungen.</p></div></div>' +
-    '<form id="create-form"><div class="form-grid">' +
+    '<form id="create-form"><div class="composer-layout"><div class="composer-fields"><div class="form-grid">' +
     '<div class="field"><label for="create-channel">Kanal</label><select class="select" name="channelId" id="create-channel" required>' + channelOptions() + '</select></div>' +
     '<div class="field"><label for="create-mode">Rollenmodus</label><select class="select" name="mode" id="create-mode">' + modeOptions() + '</select></div>' +
     '<div class="field full"><label for="create-text">Nachrichtentext</label><textarea name="text" id="create-text" maxlength="2000" required placeholder="Wähle deine Rollen!"></textarea></div></div>' +
     '<section class="create-assignments"><div class="assignment-heading"><h3 id="create-assignment-title">Buttons und Rollen</h3><span id="create-assignment-count" class="muted"></span></div>' +
     '<div id="create-role-rows"></div><button id="create-role-add" type="button" class="button secondary wide">＋ Button hinzufügen</button>' +
-    '<small class="assignment-help">Pro Rolle ein eigenes Emoji. Maximal 20 Zuordnungen pro Nachricht.</small></section>' +
+    '<small class="assignment-help">Pro Rolle ein eigenes Unicode- oder Discord-Emoji. Maximal 20 Zuordnungen.</small></section></div>' +
+    '<aside class="message-preview" aria-label="Nachrichtenvorschau"><div class="preview-header"><h3>Vorschau</h3><small id="preview-mode">Button Roles</small></div>' +
+    '<div class="preview-message"><p id="preview-text" class="preview-text placeholder"></p><div id="preview-options" class="preview-options"></div></div>' +
+    '<small id="preview-note" class="preview-note"></small></aside></div>' +
     '<div class="form-actions"><button class="button primary" type="submit">Nachricht erstellen →</button></div></form>' +
     (!state.data.roles.some(r => !r.assigned) ? '<p class="notice">Keine freie, vergebbare Rolle. Prüfe Rollen-Hierarchie und Bot-Rechte oder entferne eine bestehende Zuordnung.</p>' : '');
 
@@ -204,6 +214,38 @@ function createView() {
   const free = new Set(state.data.roles.filter(r => !r.assigned).map(r => r.id));
   const limit = Math.min(20, free.size);
   let nextId = 0;
+  function updatePreview() {
+    const isButton = $("create-mode").value === "buttons";
+    const text = $("create-text").value;
+    $("preview-text").textContent = text.trim() ? text : "Dein Nachrichtentext";
+    $("preview-text").classList.toggle("placeholder", !text.trim());
+    $("preview-mode").textContent = isButton ? "Button Roles" : "Reaction Roles";
+    $("preview-note").textContent = isButton ? "Die tatsächlichen Rollenzähler erscheinen in Discord." :
+      "Discord zeigt die tatsächlichen Reaktionen unter der Nachricht.";
+    const preview = $("preview-options");
+    preview.replaceChildren();
+    for (const row of rows.querySelectorAll(".create-role-row")) {
+      const role = state.data.roles.find(r => r.id === row.querySelector("select").value);
+      const emoji = row.querySelector("input").value.trim();
+      const item = document.createElement("span");
+      item.className = "preview-option" + (isButton ? "" : " reaction");
+      const label = document.createElement("span");
+      label.textContent = isButton ? [emoji ? emojiText(emoji) : "", role?.name ?? "Rolle auswählen"].filter(Boolean).join(" ") :
+        (emoji ? emojiText(emoji) : "Emoji");
+      item.append(label);
+      if (isButton) {
+        const count = document.createElement("span");
+        count.className = "preview-count"; count.textContent = "· —"; item.append(count);
+      } else if (role) item.title = role.name;
+      preview.append(item);
+    }
+    if (isButton) {
+      const manage = document.createElement("span");
+      manage.className = "preview-option manage";
+      manage.textContent = "Meine Rollen verwalten";
+      preview.append(manage);
+    }
+  }
   function syncRows() {
     const currentRows = [...rows.querySelectorAll(".create-role-row")];
     const selects = currentRows.map(row => row.querySelector("select"));
@@ -220,6 +262,7 @@ function createView() {
     $("create-assignment-count").textContent = currentRows.length + " / 20";
     $("create-role-add").textContent = buttonMode ? "＋ Button hinzufügen" : "＋ Reaktion hinzufügen";
     $("create-role-add").disabled = currentRows.length >= limit;
+    updatePreview();
   }
   function addRow(first = false) {
     if (!first && (state.busy || rows.children.length >= limit)) return;
@@ -232,6 +275,7 @@ function createView() {
       (first ? 'value="✅"' : 'placeholder="🎮"') + '></div><button type="button" class="button subtle small remove-row" data-remove-row>Entfernen</button>';
     rows.append(row);
     row.querySelector("select").addEventListener("change", syncRows);
+    row.querySelector("input").addEventListener("input", updatePreview);
     row.querySelector("[data-remove-row]").addEventListener("click", () => {
       if (state.busy || rows.children.length <= 1) return;
       row.remove(); syncRows();
@@ -240,6 +284,7 @@ function createView() {
     if (!first) row.querySelector("select").focus();
   }
   $("create-mode").addEventListener("change", syncRows);
+  $("create-text").addEventListener("input", updatePreview);
   $("create-role-add").addEventListener("click", () => addRow());
   addRow(true);
 
@@ -353,7 +398,7 @@ function changeView(view) {
 }
 $("new-message").addEventListener("click", () => changeView("create"));
 $("attach-message").addEventListener("click", () => changeView("attach"));
-$("nav-roles").addEventListener("click", () => { if (state.data) changeView("create"); });
+$("message-search").addEventListener("input", () => { if (state.data) renderList(); });
 $("guild-select").addEventListener("change", e => {
   if (state.busy) { e.target.value = state.guildId; return; }
   switchGuild(e.target.value);

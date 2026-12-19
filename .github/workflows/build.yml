@@ -48,4 +48,13 @@ jobs:
           if [ -z "$CHROME_PATH" ]; then
             "$RUNNER_TEMP/dc-ui/node_modules/.bin/playwright" install chromium
           fi
-          CHROME_PATH="$CHROME_PATH" NODE_PATH="$RUNNER_TEMP/dc-ui/node_modules" node tests/dashboard-ui.cjs
+          mkdir -p "$RUNNER_TEMP/dc-ui-screenshots"
+          CHROME_PATH="$CHROME_PATH" NODE_PATH="$RUNNER_TEMP/dc-ui/node_modules" UI_SCREENSHOTS_DIR="$RUNNER_TEMP/dc-ui-screenshots" node tests/dashboard-ui.cjs
+      - name: Save mock dashboard screenshots
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-ui-preview
+          path: ${{ runner.temp }}/dc-ui-screenshots/
+          retention-days: 2
+          if-no-files-found: ignore

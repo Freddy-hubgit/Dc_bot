@@ -1,6 +1,11 @@
 // Browser smoke test against the read-only preview; Discord data is explicitly mocked.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
+const path = require("node:path");
+async function screenshot(page, name) {
+  if (process.env.UI_SCREENSHOTS_DIR)
+    await page.screenshot({ path: path.join(process.env.UI_SCREENSHOTS_DIR, name + ".png"), fullPage: true });
+}
 (async () => {
   const browser = await chromium.launch({
     ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
@@ -63,8 +68,17 @@ const assert = require("node:assert/strict");
     await page.goto(process.env.UI_URL || "http://127.0.0.1:18080/");
     await page.locator("#login:visible").waitFor();
     assert.equal(await page.locator("#login-link").isVisible(), true);
+    await screenshot(page, "01-login");
     loggedIn = true;
     await page.reload(); await page.locator("#edit-form").waitFor();
+    assert.equal(await page.locator("#library-panel").isVisible(), true);
+    await screenshot(page, "02-dashboard");
+    await page.locator("#message-search").fill("PvP");
+    assert.equal(await page.locator(".message-card").count(), 1);
+    await page.locator("#message-search").fill("keine passende nachricht");
+    assert.equal(await page.locator(".message-card").count(), 0);
+    await page.locator("#message-search").fill("");
+    assert.equal(await page.locator(".message-card").count(), 1);
     assert.equal(await page.locator("#metric-members").textContent(), "132");
     assert.equal(await page.locator("#metric-user-members").textContent(), "130");
     assert.equal(await page.locator("#metric-bot-members").textContent(), "2");
@@ -88,13 +102,18 @@ const assert = require("node:assert/strict");
     await page.locator('[data-role="' + news + '"]').click();
     await page.locator('[data-role="' + news + '"]').waitFor({ state: "detached" });
     await page.locator("#new-message").click(); await page.locator("#create-form").waitFor();
-    await page.setViewportSize({ width: 390, height: 844 });
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+    assert.equal(await page.locator(".message-preview").isVisible(), true);
+    const editorBox = await page.locator(".composer-fields").boundingBox();
+    const previewBox = await page.locator(".message-preview").boundingBox();
+    assert.ok(previewBox.x >= editorBox.x + editorBox.width - 1);
     await page.locator("#create-channel").selectOption(channel);
     await page.locator("#create-text").fill("Testnachricht");
+    assert.equal(await page.locator("#preview-text").textContent(), "Testnachricht");
     await page.locator("#create-role").selectOption(news);
+    assert.match(await page.locator("#preview-options").textContent(), /News/);
     await page.locator("#create-mode").selectOption("reactions");
     assert.match(await page.locator("#create-role-add").textContent(), /Reaktion/);
+    assert.equal(await page.locator(".preview-option.manage").count(), 0);
     await page.locator("#create-mode").selectOption("buttons");
     await page.locator("#create-role-add").click();
     assert.equal(await page.locator(".create-role-row").count(), 2);
@@ -110,13 +129,17 @@ const assert = require("node:assert/strict");
     await page.waitForFunction(() => document.getElementById("toast").textContent.includes("unterschiedliches Emoji"));
     assert.equal(created, null);
     await page.locator("#create-emoji-2").fill("🎉");
+    assert.match(await page.locator("#preview-options").textContent(), /🎉 Events/);
+    await screenshot(page, "03-message-composer");
+    await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+    await screenshot(page, "04-mobile-composer");
     await page.locator('#create-form button[type="submit"]').click();
     await page.waitForFunction(() => document.getElementById("toast").textContent.includes("Rollennachricht erstellt"));
     assert.equal(created.mode, "buttons");
     assert.equal(created.text, "Testnachricht");
     assert.deepEqual(created.roles, [{ roleId: news, emoji: "✅" }, { roleId: events, emoji: "🎉" }]);
     assert.deepEqual(errors, []);
-    console.log("Dashboard UI smoke passed: login, list, add/remove, edit, multi-role creation, duplicate validation, mobile.");
+    console.log("Dashboard UI smoke passed: login, list, add/remove, edit, multi-role creation, duplicate validation, search, live preview, mobile.");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
