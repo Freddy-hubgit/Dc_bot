@@ -12,12 +12,12 @@ const assert = require("node:assert/strict");
     page.on("pageerror", e => errors.push(String(e)));
     let loggedIn = false;
     const g = "731000000000000001", channel = "731000000000000002", message = "731000000000000003";
-    const gaming = "731000000000000004", pvp = "731000000000000005", news = "731000000000000006";
+    const gaming = "731000000000000004", pvp = "731000000000000005", news = "731000000000000006", events = "731000000000000007";
     const data = {
       id: g, name: "Testserver", members: 132, userMembers: 130, botMembers: 2, complete: true,
       channels: [{ id: channel, name: "rollen", reactions: true, embeds: true }],
       roles: [{ id: gaming, name: "Gaming", assigned: true }, { id: pvp, name: "PvP", assigned: true },
-        { id: news, name: "News", assigned: false }],
+        { id: news, name: "News", assigned: false }, { id: events, name: "Events", assigned: false }],
       messages: [{ id: message, channelId: channel, channel: "rollen", mode: "buttons",
         roles: [{ id: gaming, name: "Gaming", emoji: "🎮", count: 24 },
           { id: pvp, name: "PvP", emoji: "🏆", count: 16 }] }]
@@ -45,11 +45,14 @@ const assert = require("node:assert/strict");
         body = { success: true };
       } else if (method === "POST" && path.endsWith("/messages")) {
         created = route.request().postDataJSON();
-        const id = "731000000000000008", role = data.roles.find(r => r.id === created.roleId);
-        role.assigned = true;
-        data.messages.push({ id, channelId: channel, channel: "rollen", mode: created.mode,
-          roles: [{ id: role.id, name: role.name, emoji: created.emoji, count: 0 }] });
-        body = { id, channelId: channel, mode: created.mode };
+        const id = "731000000000000008";
+        const roles = created.roles.map(binding => {
+          const role = data.roles.find(r => r.id === binding.roleId);
+          role.assigned = true;
+          return { id: role.id, name: role.name, emoji: binding.emoji, count: 0 };
+        });
+        data.messages.push({ id, channelId: channel, channel: "rollen", mode: created.mode, roles });
+        body = { id, channelId: channel, mode: created.mode, added: roles.length };
       } else if (method === "GET" && path.endsWith("/" + message)) body = { text };
       else if (method === "GET" && path.endsWith("/731000000000000008")) body = { text: created.text };
       else if (method === "PUT" && path.endsWith("/" + message)) {
@@ -90,11 +93,30 @@ const assert = require("node:assert/strict");
     await page.locator("#create-channel").selectOption(channel);
     await page.locator("#create-text").fill("Testnachricht");
     await page.locator("#create-role").selectOption(news);
-    await page.locator("#create-form button").click();
+    await page.locator("#create-mode").selectOption("reactions");
+    assert.match(await page.locator("#create-role-add").textContent(), /Reaktion/);
+    await page.locator("#create-mode").selectOption("buttons");
+    await page.locator("#create-role-add").click();
+    assert.equal(await page.locator(".create-role-row").count(), 2);
+    assert.equal(await page.locator('#create-role-1 option[value="' + news + '"]').isDisabled(), true);
+    assert.equal(await page.locator("#create-role-add").isDisabled(), true);
+    await page.locator('[data-remove-row]').last().click();
+    assert.equal(await page.locator(".create-role-row").count(), 1);
+    assert.equal(await page.locator("#create-role").inputValue(), news);
+    await page.locator("#create-role-add").click();
+    await page.locator("#create-role-2").selectOption(events);
+    await page.locator("#create-emoji-2").fill("✅");
+    await page.locator('#create-form button[type="submit"]').click();
+    await page.waitForFunction(() => document.getElementById("toast").textContent.includes("unterschiedliches Emoji"));
+    assert.equal(created, null);
+    await page.locator("#create-emoji-2").fill("🎉");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+    await page.locator('#create-form button[type="submit"]').click();
     await page.waitForFunction(() => document.getElementById("toast").textContent.includes("Rollennachricht erstellt"));
     assert.equal(created.mode, "buttons");
     assert.equal(created.text, "Testnachricht");
+    assert.deepEqual(created.roles, [{ roleId: news, emoji: "✅" }, { roleId: events, emoji: "🎉" }]);
     assert.deepEqual(errors, []);
-    console.log("Dashboard UI smoke passed: login, list, add/remove, edit, create, mobile.");
+    console.log("Dashboard UI smoke passed: login, list, add/remove, edit, multi-role creation, duplicate validation, mobile.");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

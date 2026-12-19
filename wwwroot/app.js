@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 const state = {
   session: null, guildId: null, data: null, active: null, pending: null,
-  view: "create", text: null, textError: null, revision: 0, busy: false
+  view: "create", text: null, textError: null, revision: 0, busy: false, createWarning: null
 };
 const escape = value => String(value ?? "").replace(/[&<>"']/g, ch =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
@@ -118,6 +118,7 @@ async function loadGuilds() {
 async function switchGuild(id) {
   if (!id) return;
   state.guildId = id; state.active = state.pending = null; state.text = state.textError = null;
+  state.createWarning = null;
   state.view = "create"; state.data = null; state.revision++;
   sessionStorage.setItem("botstudio-guild", id);
   show("guild-content", false); show("guild-empty", true);
@@ -180,24 +181,88 @@ function renderList() {
     list.append(button);
   }
 }
+// Match the bot's normalized emoji keys so duplicates are detected before sending.
+function createEmojiKey(emoji) {
+  const clean = emoji.trim();
+  const custom = clean.match(/^<a?:[^:]+:(\d+)>$/);
+  return custom ? "custom:" + custom[1] : "unicode:" + clean.replace(/[\uFE0E\uFE0F]/g, "");
+}
 function createView() {
   const editor = $("editor");
-  editor.innerHTML = '<div class="editor-header"><div><h2>Neue Rollennachricht</h2><p>Erstelle eine Nachricht und richte die erste Rolle ein.</p></div></div>' +
+  editor.innerHTML = '<div class="editor-header"><div><h2>Neue Rollennachricht</h2><p>Erstelle eine Nachricht mit einer oder mehreren Rollenzuordnungen.</p></div></div>' +
     '<form id="create-form"><div class="form-grid">' +
     '<div class="field"><label for="create-channel">Kanal</label><select class="select" name="channelId" id="create-channel" required>' + channelOptions() + '</select></div>' +
     '<div class="field"><label for="create-mode">Rollenmodus</label><select class="select" name="mode" id="create-mode">' + modeOptions() + '</select></div>' +
-    '<div class="field full"><label for="create-text">Nachrichtentext</label><textarea name="text" id="create-text" maxlength="2000" required placeholder="Wähle deine Rollen!"></textarea></div>' +
-    '<div class="field"><label for="create-role">Erste Rolle</label><select class="select" name="roleId" id="create-role" required>' + roleOptions() + '</select></div>' +
-    '<div class="field"><label for="create-emoji">Emoji</label><input name="emoji" id="create-emoji" maxlength="64" required value="✅"><small>Unicode oder Discord-Emoji.</small></div></div>' +
+    '<div class="field full"><label for="create-text">Nachrichtentext</label><textarea name="text" id="create-text" maxlength="2000" required placeholder="Wähle deine Rollen!"></textarea></div></div>' +
+    '<section class="create-assignments"><div class="assignment-heading"><h3 id="create-assignment-title">Buttons und Rollen</h3><span id="create-assignment-count" class="muted"></span></div>' +
+    '<div id="create-role-rows"></div><button id="create-role-add" type="button" class="button secondary wide">＋ Button hinzufügen</button>' +
+    '<small class="assignment-help">Pro Rolle ein eigenes Emoji. Maximal 20 Zuordnungen pro Nachricht.</small></section>' +
     '<div class="form-actions"><button class="button primary" type="submit">Nachricht erstellen →</button></div></form>' +
     (!state.data.roles.some(r => !r.assigned) ? '<p class="notice">Keine freie, vergebbare Rolle. Prüfe Rollen-Hierarchie und Bot-Rechte oder entferne eine bestehende Zuordnung.</p>' : '');
+
+  const rows = $("create-role-rows");
+  const free = new Set(state.data.roles.filter(r => !r.assigned).map(r => r.id));
+  const limit = Math.min(20, free.size);
+  let nextId = 0;
+  function syncRows() {
+    const currentRows = [...rows.querySelectorAll(".create-role-row")];
+    const selects = currentRows.map(row => row.querySelector("select"));
+    const selected = new Set(selects.map(select => select.value).filter(Boolean));
+    selects.forEach(select => {
+      for (const option of select.options) {
+        option.disabled = !option.value || !free.has(option.value) ||
+          (option.value !== select.value && selected.has(option.value));
+      }
+    });
+    currentRows.forEach(row => row.querySelector("[data-remove-row]").hidden = currentRows.length === 1);
+    const buttonMode = $("create-mode").value === "buttons";
+    $("create-assignment-title").textContent = buttonMode ? "Buttons und Rollen" : "Reaktionen und Rollen";
+    $("create-assignment-count").textContent = currentRows.length + " / 20";
+    $("create-role-add").textContent = buttonMode ? "＋ Button hinzufügen" : "＋ Reaktion hinzufügen";
+    $("create-role-add").disabled = currentRows.length >= limit;
+  }
+  function addRow(first = false) {
+    if (!first && (state.busy || rows.children.length >= limit)) return;
+    const suffix = nextId === 0 ? "" : "-" + nextId;
+    nextId++;
+    const row = document.createElement("div");
+    row.className = "create-role-row";
+    row.innerHTML = '<div class="field"><label for="create-role' + suffix + '">Rolle</label><select class="select" name="roleId" id="create-role' + suffix + '" required>' + roleOptions() + '</select></div>' +
+      '<div class="field"><label for="create-emoji' + suffix + '">Emoji</label><input name="emoji" id="create-emoji' + suffix + '" maxlength="64" required ' +
+      (first ? 'value="✅"' : 'placeholder="🎮"') + '></div><button type="button" class="button subtle small remove-row" data-remove-row>Entfernen</button>';
+    rows.append(row);
+    row.querySelector("select").addEventListener("change", syncRows);
+    row.querySelector("[data-remove-row]").addEventListener("click", () => {
+      if (state.busy || rows.children.length <= 1) return;
+      row.remove(); syncRows();
+    });
+    syncRows();
+    if (!first) row.querySelector("select").focus();
+  }
+  $("create-mode").addEventListener("change", syncRows);
+  $("create-role-add").addEventListener("click", () => addRow());
+  addRow(true);
+
   formWork($("create-form"), async fields => {
-    const result = await api(base() + "/messages", "POST", Object.fromEntries(fields));
+    const roles = [...rows.querySelectorAll(".create-role-row")].map(row => ({
+      roleId: row.querySelector("select").value,
+      emoji: row.querySelector("input").value.trim()
+    }));
+    if (roles.some(role => !role.roleId || !role.emoji)) throw new Error("Fülle jede Rollenzuordnung aus.");
+    if (new Set(roles.map(role => role.roleId)).size !== roles.length)
+      throw new Error("Wähle jede Rolle nur einmal aus.");
+    if (new Set(roles.map(role => createEmojiKey(role.emoji))).size !== roles.length)
+      throw new Error("Verwende ein unterschiedliches Emoji für jede Rolle.");
+    const result = await api(base() + "/messages", "POST", {
+      channelId: fields.get("channelId"), mode: fields.get("mode"), text: fields.get("text"), roles
+    });
     state.pending = { id: result.id, channelId: result.channelId,
       channel: state.data.channels.find(c => c.id === result.channelId)?.name ?? "Textkanal", mode: result.mode, roles: [] };
+    state.createWarning = result.warning ? { key: messageKey(state.pending), text: result.warning } : null;
     state.active = state.pending; state.view = "detail";
     await loadData(); await openMessage(state.active);
-    notify(result.warning || "Rollennachricht erstellt.", Boolean(result.warning));
+    notify(result.warning ? "Nachricht teilweise erstellt. Details stehen in der Nachrichtenansicht." :
+      "Rollennachricht erstellt.", Boolean(result.warning));
   });
 }
 function attachView() {
@@ -217,6 +282,9 @@ function attachView() {
 }
 function detailView() {
   const m = state.active;
+  const warning = state.createWarning?.key === messageKey(m) ?
+    '<div class="notice create-warning" role="status"><p>' + escape(state.createWarning.text) +
+    '</p><button id="dismiss-create-warning" type="button" class="button subtle small">Hinweis schließen</button></div>' : "";
   const raw = m.roles.map(role => '<tr><td><span class="role-name"><span>' +
     escape(emojiText(role.emoji)) + '</span><span>' + escape(role.name) +
     '</span></span></td><td class="role-count">' + fmt(role.count) +
@@ -228,7 +296,7 @@ function detailView() {
     escape(state.text) + '</textarea></div><div class="form-actions"><button type="submit" class="button secondary">Text speichern</button></div></form>';
   $("editor").innerHTML = '<div class="editor-header"><div><span class="tag ' + (m.mode === "buttons" ? "button-mode" : "") + '">' + modeName(m.mode) +
     '</span><h2># ' + escape(m.channel) + '</h2><p>Nachrichten-ID: ' + escape(m.id) + '</p></div><a class="button secondary small" target="_blank" rel="noopener noreferrer" href="' +
-    escape(discordLink(m)) + '">Discord öffnen ↗</a></div>' + messageForm +
+    escape(discordLink(m)) + '">Discord öffnen ↗</a></div>' + warning + messageForm +
     '<section class="section"><h3>Verknüpfte Rollen</h3>' +
     (m.roles.length ? '<table class="role-table"><thead><tr><th>Rolle</th><th>Mitglieder</th><th>Aktion</th></tr></thead><tbody>' + raw + '</tbody></table>' :
       '<p class="muted">Noch keine Rollen verknüpft.</p>') + '</section>' +
@@ -237,6 +305,9 @@ function detailView() {
     '</select></div><div class="field"><label for="add-emoji">Emoji</label><input name="emoji" id="add-emoji" maxlength="64" required placeholder="🎮"></div></div>' +
     '<div class="form-actions"><button class="button primary" type="submit"' + (m.mode === "buttons" && m.roles.length >= 20 ? " disabled" : "") +
     '>＋ Rolle hinzufügen</button></div></form></section>';
+  if ($("dismiss-create-warning")) $("dismiss-create-warning").addEventListener("click", () => {
+    state.createWarning = null; renderEditor();
+  });
   if ($("edit-form")) formWork($("edit-form"), async fields => {
     const text = fields.get("text");
     await api(pathOf(m), "PUT", { text }); state.text = text; notify("Nachrichtentext gespeichert.");
