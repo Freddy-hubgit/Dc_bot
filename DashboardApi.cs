@@ -68,12 +68,25 @@ internal static class DashboardApi
             var guild = GetGuild(http);
             var bindings = service.List(guild.Id);
             var counts = bindings.Select(b => b.RoleId).Distinct().ToDictionary(id => id, _ => 0);
-            bool complete = guild.HasAllMembers;
-            if (complete)
-                foreach (var member in guild.Users)
+            // A complete member snapshot is required for an accurate user/bot split.
+            // Request it even on servers without a configured role message.
+            int memberTotal = guild.MemberCount;
+            var members = guild.Users;
+            bool complete = guild.HasAllMembers && members.Count == memberTotal;
+            int botCount = 0;
+            if (!complete)
+                counters.RequestMemberList(guild.Id);
+            else
+            {
+                foreach (var member in members)
+                {
+                    if (member.IsBot)
+                        botCount++;
                     foreach (var role in member.Roles)
                         if (counts.TryGetValue(role.Id, out int n))
                             counts[role.Id] = n + 1;
+                }
+            }
 
             var messages = bindings.GroupBy(b => new { b.ChannelId, b.MessageId })
                 .Select(g => new
@@ -105,7 +118,9 @@ internal static class DashboardApi
                 }).ToArray();
             return Results.Ok(new
             {
-                id = guild.Id.ToString(), name = guild.Name, members = guild.MemberCount,
+                id = guild.Id.ToString(), name = guild.Name, members = memberTotal,
+                userMembers = complete ? (int?)(memberTotal - botCount) : null,
+                botMembers = complete ? (int?)botCount : null,
                 complete, channels, roles, messages
             });
         });

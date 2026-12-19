@@ -14,6 +14,7 @@ internal sealed class RoleCounterService
     private readonly IReactionRoleStore _store;
     private readonly ConcurrentDictionary<ulong, byte> _dirtyGuilds = new();
     private readonly ConcurrentDictionary<ulong, byte> _forcedGuilds = new();
+    private readonly ConcurrentDictionary<ulong, byte> _memberListRequests = new();
     private readonly ConcurrentDictionary<MessageKey, byte> _changedMessages = new();
     // Only the single background worker accesses _lastRendered.
     private readonly Dictionary<MessageKey, string> _lastRendered = new();
@@ -33,6 +34,14 @@ internal sealed class RoleCounterService
 
         if (force)
             _forcedGuilds[guildId] = 0;
+        _dirtyGuilds[guildId] = 0;
+    }
+
+    // The dashboard may need accurate user/bot statistics before any roles are configured.
+    // The same worker coalesces these requests with normal counter refreshes.
+    public void RequestMemberList(ulong guildId)
+    {
+        _memberListRequests[guildId] = 0;
         _dirtyGuilds[guildId] = 0;
     }
 
@@ -100,9 +109,10 @@ internal sealed class RoleCounterService
         foreach (var key in touched)
             groups.TryAdd(key, Array.Empty<ReactionRoleBinding>());
 
-        // Obtain the full member cache only for guilds that use reaction roles.
+        // Obtain the full cache for configured role messages or dashboard statistics.
         // Do not display a partial number as an exact count.
-        if (bindings.Count > 0 && !guild.HasAllMembers)
+        bool requested = _memberListRequests.TryRemove(guildId, out _);
+        if ((bindings.Count > 0 || requested) && !guild.HasAllMembers)
         {
             try
             {

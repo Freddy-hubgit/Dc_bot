@@ -72,7 +72,13 @@
         <section class="metrics" aria-label="Serverübersicht">
           <article class="metric"><span>Rollennachrichten</span><strong id="metric-messages">—</strong><small>Aktive Nachrichten</small></article>
           <article class="metric"><span>Rollenzuordnungen</span><strong id="metric-roles">—</strong><small>Buttons und Reaktionen</small></article>
-          <article class="metric"><span>Servermitglieder</span><strong id="metric-members">—</strong><small id="member-state">Mitgliederstatus</small></article>
+          <article class="metric"><span>Servermitglieder</span><strong id="metric-members">—</strong>
+            <div class="member-breakdown" aria-label="Mitglieder nach Kontotyp">
+              <small><b id="metric-user-members">—</b> Nutzerkonten</small>
+              <small><b id="metric-bot-members">—</b> Bots</small>
+            </div>
+            <small id="member-state" hidden>Mitgliederliste wird geladen.</small>
+          </article>
         </section>
         <div class="content-grid">
           <section class="panel message-list-panel">

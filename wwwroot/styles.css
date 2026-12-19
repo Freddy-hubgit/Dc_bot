@@ -94,6 +94,10 @@ select:hover, input:hover, textarea:hover { border-color: #5a6787; }
 .metric span { color: #aeb9d1; font-weight: 600; font-size: 12px; overflow-wrap: anywhere; }
 .metric strong { font-size: 28px; letter-spacing: -.04em; font-variant-numeric: tabular-nums; margin: 4px 0; }
 .metric small { font-size: 11px; }
+.member-breakdown { display: flex; flex-wrap: wrap; gap: 3px 14px; align-items: baseline; }
+.member-breakdown small { white-space: normal; }
+.member-breakdown b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+#member-state { margin-top: 5px; }
 .content-grid { display: grid; grid-template-columns: minmax(250px, 0.8fr) minmax(0, 1.5fr); gap: 18px; align-items: start; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
 .message-list-panel { padding: 18px; }
