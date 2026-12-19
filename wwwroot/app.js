@@ -202,7 +202,7 @@ function createView() {
     '<div class="field"><label for="create-mode">Rollenmodus</label><select class="select" name="mode" id="create-mode">' + modeOptions() + '</select></div>' +
     '<div class="field full"><label for="create-text">Nachrichtentext</label><textarea name="text" id="create-text" maxlength="2000" required placeholder="Wähle deine Rollen!"></textarea></div></div>' +
     '<section class="create-assignments"><div class="assignment-heading"><h3 id="create-assignment-title">Buttons und Rollen</h3><span id="create-assignment-count" class="muted"></span></div>' +
-    '<div id="create-role-rows"></div><button id="create-role-add" type="button" class="button secondary wide">＋ Button hinzufügen</button>' +
+    '<div id="create-role-rows"></div><button id="create-role-add" type="button" class="button secondary wide">+ Button hinzufügen</button>' +
     '<small class="assignment-help">Pro Rolle ein eigenes Unicode- oder Discord-Emoji. Maximal 20 Zuordnungen.</small></section></div>' +
     '<aside class="message-preview" aria-label="Nachrichtenvorschau"><div class="preview-header"><h3>Vorschau</h3><small id="preview-mode">Button Roles</small></div>' +
     '<div class="preview-message"><p id="preview-text" class="preview-text placeholder"></p><div id="preview-options" class="preview-options"></div></div>' +
@@ -260,7 +260,7 @@ function createView() {
     const buttonMode = $("create-mode").value === "buttons";
     $("create-assignment-title").textContent = buttonMode ? "Buttons und Rollen" : "Reaktionen und Rollen";
     $("create-assignment-count").textContent = currentRows.length + " / 20";
-    $("create-role-add").textContent = buttonMode ? "＋ Button hinzufügen" : "＋ Reaktion hinzufügen";
+    $("create-role-add").textContent = buttonMode ? "+ Button hinzufügen" : "+ Reaktion hinzufügen";
     $("create-role-add").disabled = currentRows.length >= limit;
     updatePreview();
   }
@@ -349,7 +349,7 @@ function detailView() {
     '<div class="field"><label for="add-role">Rolle</label><select class="select" name="roleId" id="add-role" required>' + roleOptions() +
     '</select></div><div class="field"><label for="add-emoji">Emoji</label><input name="emoji" id="add-emoji" maxlength="64" required placeholder="🎮"></div></div>' +
     '<div class="form-actions"><button class="button primary" type="submit"' + (m.mode === "buttons" && m.roles.length >= 20 ? " disabled" : "") +
-    '>＋ Rolle hinzufügen</button></div></form></section>';
+    '>+ Rolle hinzufügen</button></div></form></section>';
   if ($("dismiss-create-warning")) $("dismiss-create-warning").addEventListener("click", () => {
     state.createWarning = null; renderEditor();
   });

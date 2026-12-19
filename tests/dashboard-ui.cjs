@@ -4,7 +4,8 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 async function screenshot(page, name) {
   if (process.env.UI_SCREENSHOTS_DIR)
-    await page.screenshot({ path: path.join(process.env.UI_SCREENSHOTS_DIR, name + ".png"), fullPage: true });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ style: "#toast { visibility: hidden !important; }", path: path.join(process.env.UI_SCREENSHOTS_DIR, name + ".png"), fullPage: true });
 }
 (async () => {
   const browser = await chromium.launch({
