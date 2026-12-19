@@ -14,7 +14,7 @@ const assert = require("node:assert/strict");
     const g = "731000000000000001", channel = "731000000000000002", message = "731000000000000003";
     const gaming = "731000000000000004", pvp = "731000000000000005", news = "731000000000000006";
     const data = {
-      id: g, name: "Testserver", members: 132, complete: true,
+      id: g, name: "Testserver", members: 132, userMembers: 130, botMembers: 2, complete: true,
       channels: [{ id: channel, name: "rollen", reactions: true, embeds: true }],
       roles: [{ id: gaming, name: "Gaming", assigned: true }, { id: pvp, name: "PvP", assigned: true },
         { id: news, name: "News", assigned: false }],
@@ -62,6 +62,18 @@ const assert = require("node:assert/strict");
     assert.equal(await page.locator("#login-link").isVisible(), true);
     loggedIn = true;
     await page.reload(); await page.locator("#edit-form").waitFor();
+    assert.equal(await page.locator("#metric-members").textContent(), "132");
+    assert.equal(await page.locator("#metric-user-members").textContent(), "130");
+    assert.equal(await page.locator("#metric-bot-members").textContent(), "2");
+    assert.equal(await page.locator("#member-state").isVisible(), false);
+    data.complete = false; data.userMembers = data.botMembers = null;
+    await page.locator("#refresh").click();
+    await page.waitForFunction(() => document.getElementById("metric-user-members").textContent === "—");
+    assert.equal(await page.locator("#metric-bot-members").textContent(), "—");
+    assert.equal(await page.locator("#member-state").isVisible(), true);
+    data.complete = true; data.userMembers = 130; data.botMembers = 2;
+    await page.locator("#refresh").click();
+    await page.waitForFunction(() => document.getElementById("metric-user-members").textContent === "130");
     await page.locator("#add-role").selectOption(news); await page.locator("#add-emoji").fill("🔔");
     await page.locator("#add-form button").click();
     await page.locator('[data-role="' + news + '"]').waitFor();

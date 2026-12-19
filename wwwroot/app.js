@@ -153,7 +153,9 @@ function render() {
   $("metric-messages").textContent = fmt(data.messages.length);
   $("metric-roles").textContent = fmt(data.messages.reduce((n, m) => n + m.roles.length, 0));
   $("metric-members").textContent = fmt(data.members);
-  $("member-state").textContent = data.complete ? "Mitglieder vollständig geladen" : "Zähler werden geladen";
+  $("metric-user-members").textContent = fmt(data.userMembers);
+  $("metric-bot-members").textContent = fmt(data.botMembers);
+  show("member-state", !data.complete || data.userMembers == null || data.botMembers == null);
   renderList(); renderEditor();
 }
 function renderList() {

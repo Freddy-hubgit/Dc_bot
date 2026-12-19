@@ -1,4 +1,4 @@
-# Dc_bot – v0.5 (Web-Dashboard)
+# Dc_bot – v0.5.1 (Mitgliederstatistik)
 
 Ein eigener C#-Discord-Bot für Reaction Roles (.NET 8, Discord.Net).
 Die Verwaltung erfolgt über das Web-Dashboard oder Discord-Slash-Befehle; die Hosting-Konsole dient für Start, Stopp, Neustart und Logs.
@@ -60,7 +60,7 @@ Bot und Webserver laufen im selben Railway-Dienst. Es ist kein zusätzlicher Hos
 
 5. Deployment starten, Domain öffnen und **Mit Discord anmelden** auswählen. Ausschließlich Administratoren der verbundenen Discord-Server sehen ihre Server und dürfen Änderungen durchführen.
 
-Im Dashboard kannst du Button- und Reaction-Rollennachrichten erstellen, Text bearbeiten, Zuordnungen hinzufügen oder entfernen und die Zähler abfragen. Die Steuerung nutzt direkt die Bot-Funktionen; es sind keine externen Neon-Schreibzugriffe oder Neustarts für Rollenänderungen nötig. Eine entfernte Zuordnung entfernt nicht die bereits vergebenen Rollen. Bestehende Nachrichten werden nicht automatisch gelöscht. Die Discord-Zähler werden weiterhin automatisch aktualisiert; im Dashboard lädt **Aktualisieren** die aktuellen Werte.
+Die Serverübersicht unterscheidet die Gesamtmitglieder in normale Nutzerkonten und von Discord als Bot gekennzeichnete Konten. Bei unvollständiger Mitgliederliste werden die Teilzahlen zunächst als unbekannt angezeigt; nach dem Laden kannst du die Anzeige aktualisieren. Die Rollenzähler selbst zählen weiterhin alle Rolleninhaber. Im Dashboard kannst du Button- und Reaction-Rollennachrichten erstellen, Text bearbeiten, Zuordnungen hinzufügen oder entfernen und die Zähler abfragen. Die Steuerung nutzt direkt die Bot-Funktionen; es sind keine externen Neon-Schreibzugriffe oder Neustarts für Rollenänderungen nötig. Eine entfernte Zuordnung entfernt nicht die bereits vergebenen Rollen. Bestehende Nachrichten werden nicht automatisch gelöscht. Die Discord-Zähler werden weiterhin automatisch aktualisiert; im Dashboard lädt **Aktualisieren** die aktuellen Werte.
 
 Die Discord-Anmeldung nutzt OAuth2 mit `identify`, einem kurzlebigen State und sicheren HttpOnly-Sitzungscookies. OAuth- und Bot-Tokens werden niemals an die Browser-Oberfläche übergeben. Adminrechte werden für jede API-Anfrage erneut bei Discord geprüft; Änderungen sind zusätzlich gegen CSRF geschützt. Nach einem Neustart ist eine erneute Anmeldung erforderlich. Ohne gültige OAuth-Konfiguration erscheint nur die Einrichtungsansicht, und die Anmelde-/Adminfunktionen bleiben deaktiviert.
 
