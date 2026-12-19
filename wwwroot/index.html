@@ -25,12 +25,11 @@
   <main id="loading" class="loading-screen" aria-live="polite">
     <div class="spinner"></div><p>Dashboard wird geladen …</p>
   </main>
-
   <main id="login" class="login-layout" hidden>
     <section class="login-card">
       <span class="brand-mark large" aria-hidden="true"><i></i><i></i><i></i></span>
-      <h1>Dein Bot.<br>Deine Kontrolle.</h1>
-      <p class="muted">Verwalte Discord-Rollen und Rollennachrichten an einem Ort.</p>
+      <h1>Willkommen bei Bot Studio</h1>
+      <p class="muted">Melde dich mit Discord an, um die Rollen deines Servers zu verwalten.</p>
       <a id="login-link" class="button primary wide" href="/auth/login">Mit Discord anmelden <span aria-hidden="true">→</span></a>
       <div id="login-setup" class="notice" hidden>
         <strong>Die Anmeldung ist noch nicht eingerichtet.</strong>
@@ -39,40 +38,39 @@
       <p id="login-error" class="error" role="alert" hidden>Die Anmeldung ist fehlgeschlagen. Prüfe den Redirect und versuche es erneut.</p>
       <p class="security-note">Nur Administratoren von Servern, auf denen der Bot installiert ist, erhalten Zugriff.</p>
     </section>
-    <section class="login-feature" aria-label="Funktionen">
-      <div class="feature-header"><span class="mini-mark"></span><span>Rollenverwaltung</span></div>
-      <h2>Alles im Überblick.</h2>
-      <div class="feature-item"><div class="feature-icon">＋</div><div><strong>Rollennachrichten erstellen</strong><p>Buttons und Reaktionen ohne Slash-Befehle konfigurieren.</p></div></div>
-      <div class="feature-item"><div class="feature-icon">⇄</div><div><strong>Direkt mit Discord verbunden</strong><p>Änderungen werden vom Bot übernommen.</p></div></div>
-      <div class="feature-item"><div class="feature-icon">#</div><div><strong>Echte Rollenzähler</strong><p>Sieh, wie viele Mitglieder eine Rolle besitzen.</p></div></div>
-    </section>
   </main>
 
   <main id="dashboard" class="app-shell" hidden>
     <aside class="sidebar">
-      <div class="sidebar-section">
-        <label for="guild-select" class="section-label">Dein Server</label>
+      <div class="sidebar-section server-picker">
+        <label for="guild-select" class="section-label">Server</label>
         <select id="guild-select" class="select"><option>Server werden geladen …</option></select>
       </div>
-      <nav class="navigation" aria-label="Navigation">
-        <button id="nav-roles" class="nav-item active"><span aria-hidden="true">⌘</span> Rollenverwaltung</button>
-      </nav>
+      <section id="library-panel" class="message-library" aria-label="Rollennachrichten" hidden>
+        <div class="library-heading">
+          <h2>Nachrichten</h2><span class="count-pill" id="list-count">0</span>
+        </div>
+        <div class="search-wrap"><span class="search-icon" aria-hidden="true"></span>
+          <input id="message-search" type="search" aria-label="Nachrichten durchsuchen" placeholder="Nachrichten suchen …" autocomplete="off">
+        </div>
+        <div id="message-list" class="message-list"></div>
+        <button id="attach-message" class="button subtle wide">+ Vorhandene Nachricht öffnen</button>
+      </section>
       <div class="sidebar-footer">
-        <div class="side-status"><span class="status-dot"></span><div><strong>Discord-Bot</strong><small id="sidebar-status">Verbindung wird geprüft</small></div></div>
-        <a id="github-link" href="https://github.com/Freddy-hubgit/Dc_bot" target="_blank" rel="noopener noreferrer">Quellcode auf GitHub ↗</a>
+        <a id="github-link" href="https://github.com/Freddy-hubgit/Dc_bot" target="_blank" rel="noopener noreferrer">Quellcode auf GitHub <span aria-hidden="true">↗</span></a>
       </div>
     </aside>
     <div class="workspace">
       <div id="guild-empty" class="empty-state" hidden></div>
       <div id="guild-content" hidden>
         <div class="page-header">
-          <div><p class="breadcrumb" id="guild-breadcrumb">Server / Rollenverwaltung</p><h1>Rollenverwaltung</h1></div>
-          <div class="header-buttons"><button id="refresh" class="button secondary">↻ Aktualisieren</button><button id="new-message" class="button primary">＋ Neue Nachricht</button></div>
+          <div class="page-heading"><p class="breadcrumb" id="guild-breadcrumb">Server</p><h1>Rollenverwaltung</h1></div>
+          <div class="header-buttons"><button id="refresh" class="button secondary"><span class="refresh-symbol" aria-hidden="true">↻</span> Aktualisieren</button><button id="new-message" class="button primary">+ Neue Nachricht</button></div>
         </div>
         <section class="metrics" aria-label="Serverübersicht">
-          <article class="metric"><span>Rollennachrichten</span><strong id="metric-messages">—</strong><small>Aktive Nachrichten</small></article>
-          <article class="metric"><span>Rollenzuordnungen</span><strong id="metric-roles">—</strong><small>Buttons und Reaktionen</small></article>
-          <article class="metric"><span>Servermitglieder</span><strong id="metric-members">—</strong>
+          <article class="metric"><div class="metric-top"><span class="metric-icon metric-icon-message" aria-hidden="true"></span><span>Rollennachrichten</span></div><strong id="metric-messages">—</strong></article>
+          <article class="metric"><div class="metric-top"><span class="metric-icon metric-icon-role" aria-hidden="true"></span><span>Rollenzuordnungen</span></div><strong id="metric-roles">—</strong></article>
+          <article class="metric metric-members"><div class="metric-top"><span class="metric-icon metric-icon-member" aria-hidden="true"></span><span>Servermitglieder</span></div><strong id="metric-members">—</strong>
             <div class="member-breakdown" aria-label="Mitglieder nach Kontotyp">
               <small><b id="metric-user-members">—</b> Nutzerkonten</small>
               <small><b id="metric-bot-members">—</b> Bots</small>
@@ -80,14 +78,7 @@
             <small id="member-state" hidden>Mitgliederliste wird geladen.</small>
           </article>
         </section>
-        <div class="content-grid">
-          <section class="panel message-list-panel">
-            <div class="panel-heading"><div><h2>Nachrichten</h2><p>Wähle eine Nachricht zur Bearbeitung.</p></div><span class="count-pill" id="list-count">0</span></div>
-            <div id="message-list" class="message-list"></div>
-            <button id="attach-message" class="button subtle wide">＋ Vorhandene Nachricht öffnen</button>
-          </section>
-          <section id="editor" class="panel editor" aria-live="polite"></section>
-        </div>
+        <section id="editor" class="panel editor" aria-live="polite"></section>
       </div>
     </div>
   </main>
