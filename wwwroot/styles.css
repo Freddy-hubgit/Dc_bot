@@ -121,6 +121,22 @@ select:hover, input:hover, textarea:hover { border-color: #5a6787; }
 .field label { font-size: 12px; font-weight: 650; color: #d0d8eb; }
 .field small { font-size: 11px; }
 .field.full { grid-column: 1 / -1; }
+.create-assignments { border-top: 1px solid var(--line); padding-top: 18px; margin: 4px 0 22px; }
+.assignment-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+.assignment-heading span { font-size: 12px; font-variant-numeric: tabular-nums; }
+#create-role-rows { display: flex; flex-direction: column; gap: 8px; }
+.create-role-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; border: 1px solid var(--line); border-radius: 10px; background: #101520; padding: 12px; }
+.create-role-row .field { margin: 0; }
+.create-role-row .remove-row { min-height: 42px; }
+.create-role-row:has(.remove-row[hidden]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#create-role-add { margin-top: 10px; }
+.assignment-help { display: block; margin-top: 8px; font-size: 11px; }
+.create-warning { margin-bottom: 18px; overflow-wrap: anywhere; }
+.create-warning p { margin: 0 0 10px; }
+@media (max-width: 760px) {
+  .create-role-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .create-role-row .remove-row { grid-column: 1 / -1; min-height: 32px; justify-self: end; }
+}
 .form-actions { display: flex; justify-content: flex-end; gap: 9px; align-items: center; flex-wrap: wrap; }
 .role-table { width: 100%; border-collapse: collapse; table-layout: auto; margin: 12px 0; }
 .role-table th { color: var(--muted); text-align: left; font-weight: 550; font-size: 11px; padding: 9px 6px; }

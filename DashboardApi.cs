@@ -7,8 +7,9 @@ namespace DcBot;
 internal static class DashboardApi
 {
     private const string GuildItem = "verified-guild";
+    internal sealed record CreateRoleRequest(string? RoleId, string? Emoji);
     internal sealed record CreateMessageRequest(string? ChannelId, string? Text, string? Mode,
-        string? RoleId, string? Emoji);
+        string? RoleId = null, string? Emoji = null, CreateRoleRequest?[]? Roles = null);
     internal sealed record AddRoleRequest(string? RoleId, string? Emoji, string? Mode);
     internal sealed record RemoveRoleRequest(string? RoleId);
     internal sealed record EditMessageRequest(string? Text);
@@ -109,7 +110,8 @@ internal static class DashboardApi
                     id = r.Id.ToString(), name = r.Name,
                     assigned = bindings.Any(b => b.RoleId == r.Id)
                 }).ToArray();
-            var channels = guild.TextChannels.Where(c => CanWrite(guild, c))
+            // Discord.Net's SocketVoiceChannel inherits SocketTextChannel, including stage channels.
+            var channels = guild.TextChannels.Where(c => c is not SocketVoiceChannel && CanWrite(guild, c))
                 .OrderBy(c => c.Position).Select(c => new
                 {
                     id = c.Id.ToString(), name = c.Name,
@@ -137,31 +139,65 @@ internal static class DashboardApi
         {
             var guild = GetGuild(http);
             var channel = GetChannel(guild, request.ChannelId);
+            if (channel is SocketVoiceChannel)
+                throw new ArgumentException("Wähle einen Textkanal, keinen Sprachkanal.");
             bool button = IsButtonMode(request.Mode);
-            ulong roleId = Id(request.RoleId);
-            ValidateNewRole(guild, service, roleId);
-            var emoji = ReactionRoleService.ParseEmoji(request.Emoji ?? "");
             string text = ValidText(request.Text);
             if (!button && !guild.CurrentUser.GetPermissions(channel).AddReactions)
                 throw new ArgumentException("Im ausgewählten Kanal fehlt die Berechtigung Reaktionen hinzufügen.");
 
+            // Keep compatibility with pages opened before this update; new pages send a role array.
+            var requested = request.Roles ?? new CreateRoleRequest?[] { new(request.RoleId, request.Emoji) };
+            if (requested.Length < 1 || requested.Length > ButtonRoleComponents.MaxRoles)
+                throw new ArgumentException("Füge zwischen 1 und 20 Rollen hinzu.");
+
+            // Validate every row before sending anything to Discord.
+            var roles = new List<(ulong RoleId, IEmote Emoji)>();
+            var roleIds = new HashSet<ulong>();
+            var emojiKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var row in requested)
+            {
+                if (row is null) throw new ArgumentException("Eine Rollenzuordnung ist unvollständig.");
+                ulong roleId = Id(row.RoleId);
+                ValidateNewRole(guild, service, roleId);
+                var emoji = ReactionRoleService.ParseEmoji(row.Emoji ?? "");
+                if (!roleIds.Add(roleId))
+                    throw new ArgumentException("Wähle jede Rolle nur einmal aus.");
+                if (!emojiKeys.Add(ReactionRoleService.EmojiKey(emoji)))
+                    throw new ArgumentException("Verwende ein unterschiedliches Emoji für jede Rolle.");
+                roles.Add((roleId, emoji));
+            }
+
             ulong messageId = await service.CreateMessageAsync(channel, text);
-            try
+            var failures = new List<string>();
+            int added = 0;
+            foreach (var (roleId, emoji) in roles)
             {
-                await service.AddAsync(channel, messageId, emoji, roleId, button);
-            }
-            catch (Exception error)
-            {
-                // A Discord message was already sent; report this partial success and return its ID for retry.
-                Console.WriteLine($"Dashboard: Nachricht erstellt, Zuordnung fehlgeschlagen ({error.GetType().Name}).");
-                return Results.Json(new
+                try
                 {
-                    id = messageId.ToString(), channelId = channel.Id.ToString(), mode = request.Mode,
-                    warning = error is ArgumentException ? error.Message :
-                        "Die Nachricht wurde erstellt, aber die Rolle konnte nicht hinzugefügt werden. Versuche es in der Nachricht erneut."
-                }, statusCode: 201);
+                    await service.AddAsync(channel, messageId, emoji, roleId, button);
+                    added++;
+                }
+                catch (Exception error)
+                {
+                    // A Discord message already exists. Keep successful mappings and tell the
+                    // administrator exactly which ones need to be retried in the message editor.
+                    Console.WriteLine($"Dashboard: Nachricht erstellt, Zuordnung fehlgeschlagen ({error.GetType().Name}).");
+                    string reason = error is ArgumentException ? error.Message :
+                        "Discord oder der Datenspeicher hat die Zuordnung nicht angenommen.";
+                    failures.Add($"{guild.GetRole(roleId)?.Name ?? roleId.ToString()}: {reason}");
+                }
             }
-            return Results.Json(new { id = messageId.ToString(), channelId = channel.Id.ToString(), mode = request.Mode }, statusCode: 201);
+
+            string? warning = failures.Count == 0 ? null :
+                $"Nachricht erstellt, {added}/{roles.Count} Zuordnungen gespeichert. " +
+                "Nicht hinzugefügt: " + string.Join(" · ", failures) +
+                " Ergänze die fehlenden Zuordnungen in der Nachrichtenansicht.";
+            return Results.Json(new
+            {
+                id = messageId.ToString(), channelId = channel.Id.ToString(), mode = request.Mode,
+                added, warning
+            }, statusCode: 201);
         });
 
         group.MapPost("/messages/{channelId}/{messageId}/roles", async (HttpContext http, string channelId, string messageId, AddRoleRequest request) =>
