@@ -92,7 +92,8 @@ async function screenshot(page, name) {
     assert.ok(await page.locator("#avatar-image").evaluate(img => img.naturalWidth > 0));
     const libraryBox = await page.locator("#library-panel").boundingBox();
     const detailBox = await page.locator("#editor").boundingBox();
-    assert.ok(libraryBox.x >= detailBox.x + detailBox.width - 1);
+    assert.ok(detailBox.x >= libraryBox.x + libraryBox.width - 1);
+    assert.match(await page.locator(".work-grid").evaluate(e => getComputedStyle(e).backgroundImage), /radial-gradient/);
     // Catch a mixed old stylesheet/new markup: the editor cannot collapse into a narrow column.
     assert.ok(detailBox.width > 700);
     assert.ok(await page.locator(".metrics").evaluate(e => e.getBoundingClientRect().width > 1000));
