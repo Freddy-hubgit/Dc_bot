@@ -9,18 +9,37 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace DcBot;
 
 internal static class DashboardAuth
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+    private const string AvatarClaim = "discord:avatar_url";
     private const string StateCookie = "__Host-dc-state";
     private static CookieOptions StateOptions() => new()
     {
         HttpOnly = true, Secure = true, SameSite = SameSiteMode.Lax, Path = "/",
         MaxAge = TimeSpan.FromMinutes(5), IsEssential = true
     };
+
+    // URLs are constructed locally; only Discord's public image CDN is trusted.
+    // The avatar hash is not an OAuth token and no additional scope is needed.
+    internal static string AvatarUrl(JsonElement user, ulong id)
+    {
+        const string cdn = "https://cdn.discordapp.com";
+        string? avatar = user.TryGetProperty("avatar", out var hash) && hash.ValueKind == JsonValueKind.String
+            ? hash.GetString() : null;
+        if (avatar is not null && Regex.IsMatch(avatar, @"\A(?:a_)?[0-9a-f]{32}\z"))
+            return $"{cdn}/avatars/{id}/{avatar}.webp?size=128";
+
+        string? discriminator = user.TryGetProperty("discriminator", out var disc) && disc.ValueKind == JsonValueKind.String
+            ? disc.GetString() : null;
+        ulong index = uint.TryParse(discriminator, out uint legacy) && legacy != 0
+            ? legacy % 5u : (id >> 22) % 6;
+        return $"{cdn}/embed/avatars/{index}.png";
+    }
 
     public static void Map(WebApplication app, DashboardOptions config, DiscordSocketClient client)
     {
@@ -32,7 +51,11 @@ internal static class DashboardAuth
                 configured = config.Enabled,
                 authenticated,
                 online = client.ConnectionState == ConnectionState.Connected,
-                user = authenticated ? new { name = http.User.Identity?.Name } : null,
+                user = authenticated ? new
+                {
+                    name = http.User.Identity?.Name,
+                    avatarUrl = http.User.FindFirstValue(AvatarClaim)
+                } : null,
                 csrf = authenticated ? antiforgery.GetAndStoreTokens(http).RequestToken : null
             });
         });
@@ -96,7 +119,8 @@ internal static class DashboardAuth
                 var identity = new ClaimsIdentity(new[]
                 {
                     new Claim(ClaimTypes.NameIdentifier, id!),
-                    new Claim(ClaimTypes.Name, name)
+                    new Claim(ClaimTypes.Name, name),
+                    new Claim(AvatarClaim, AvatarUrl(user.RootElement, userId))
                 }, CookieAuthenticationDefaults.AuthenticationScheme);
                 await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
                     new ClaimsPrincipal(identity), new AuthenticationProperties { IsPersistent = false });
