@@ -93,6 +93,11 @@ async function screenshot(page, name) {
     const libraryBox = await page.locator("#library-panel").boundingBox();
     const detailBox = await page.locator("#editor").boundingBox();
     assert.ok(libraryBox.x >= detailBox.x + detailBox.width - 1);
+    // Catch a mixed old stylesheet/new markup: the editor cannot collapse into a narrow column.
+    assert.ok(detailBox.width > 700);
+    assert.ok(await page.locator(".metrics").evaluate(e => e.getBoundingClientRect().width > 1000));
+    assert.match(await page.locator('link[rel="stylesheet"]').getAttribute("href"), /^\/styles\.css\?v=[0-9a-f]{16}$/);
+    assert.match(await page.locator('script[src]').getAttribute("src"), /^\/app\.js\?v=[0-9a-f]{16}$/);
     avatarFailure = true;
     await page.reload(); await page.locator("#edit-form").waitFor();
     await page.waitForFunction(() => document.getElementById("avatar-image").complete);

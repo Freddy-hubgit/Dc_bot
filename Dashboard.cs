@@ -3,6 +3,8 @@ using Discord.WebSocket;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace DcBot;
 
@@ -74,6 +76,13 @@ internal static class Dashboard
         });
 
         var app = builder.Build();
+        // Content fingerprints isolate browser caches between deployments, even when
+        // CSS/JS filenames and the server's modification timestamps stay the same.
+        string root = app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+        string index = File.ReadAllText(Path.Combine(root, "index.html"))
+            .Replace("href=\"/styles.css\"", $"href=\"{VersionedAsset(root, "styles.css")}\"")
+            .Replace("src=\"/app.js\"", $"src=\"{VersionedAsset(root, "app.js")}\"");
+        byte[] indexBytes = Encoding.UTF8.GetBytes(index);
         app.Use(async (http, next) =>
         {
             // Railway terminates TLS before forwarding HTTP to Kestrel. ASP.NET antiforgery
@@ -101,8 +110,8 @@ internal static class Dashboard
             http.Response.Headers["Content-Security-Policy"] =
                 "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.discordapp.com; " +
                 "connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
-            if (http.Request.Path.StartsWithSegments("/api") || http.Request.Path.StartsWithSegments("/auth"))
-                http.Response.Headers["Cache-Control"] = "no-store";
+            // Dashboard responses are small; do not allow stale HTML or assets across releases.
+            http.Response.Headers["Cache-Control"] = "no-store";
             await next();
         });
         app.UseExceptionHandler(errorApp => errorApp.Run(async http =>
@@ -110,8 +119,24 @@ internal static class Dashboard
             http.Response.StatusCode = 500;
             await http.Response.WriteAsJsonAsync(new { error = "Die Anfrage ist fehlgeschlagen. Prüfe den Bot-Log." });
         }));
-        app.UseDefaultFiles();
-        app.UseStaticFiles();
+        // Serve the same versioned entry point for both public HTML URLs.
+        app.Use(async (http, next) =>
+        {
+            if ((HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method)) &&
+                (http.Request.Path == "/" || http.Request.Path == "/index.html"))
+            {
+                http.Response.ContentType = "text/html; charset=utf-8";
+                http.Response.ContentLength = indexBytes.Length;
+                if (HttpMethods.IsGet(http.Request.Method))
+                    await http.Response.Body.WriteAsync(indexBytes);
+                return;
+            }
+            await next();
+        });
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = context => context.Context.Response.Headers["Cache-Control"] = "no-store"
+        });
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
@@ -121,6 +146,12 @@ internal static class Dashboard
             ? $"Dashboard aktiv auf Port {port}."
             : $"Dashboard auf Port {port}; Anmeldung noch nicht konfiguriert.");
         return app;
+    }
+
+    private static string VersionedAsset(string root, string file)
+    {
+        string hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(root, file)))).ToLowerInvariant();
+        return $"/{file}?v={hash[..16]}";
     }
 
     public static async Task<bool> IsValidMutationAsync(HttpContext http, DashboardOptions config)
