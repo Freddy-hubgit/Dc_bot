@@ -35,13 +35,27 @@ jobs:
             if curl -fsS http://127.0.0.1:18080/healthz; then break; fi
             sleep 1
           done
-          curl -fsS -D /tmp/dc-headers -o /dev/null http://127.0.0.1:18080/
+          curl -fsS -D /tmp/dc-headers -o /tmp/dc-index.html http://127.0.0.1:18080/
+          grep -iq '^cache-control: no-store' /tmp/dc-headers
           grep -i 'content-security-policy:' /tmp/dc-headers | grep -q "img-src 'self' data: https://cdn.discordapp.com;"
           curl -fsS http://127.0.0.1:18080/ | grep -q 'Bot Studio'
           curl -fsS http://127.0.0.1:18080/styles.css -o /tmp/dc-style.css
           grep -q -- '--surface' /tmp/dc-style.css
           curl -fsS http://127.0.0.1:18080/app.js -o /tmp/dc-app.js
           grep -q 'loadGuilds' /tmp/dc-app.js
+          style_version=$(sha256sum /tmp/dc-style.css | cut -c1-16)
+          script_version=$(sha256sum /tmp/dc-app.js | cut -c1-16)
+          grep -Fq "href=\"/styles.css?v=$style_version\"" /tmp/dc-index.html
+          grep -Fq "src=\"/app.js?v=$script_version\"" /tmp/dc-index.html
+          curl -fsS -D /tmp/dc-style-headers -o /tmp/dc-versioned-style.css "http://127.0.0.1:18080/styles.css?v=$style_version"
+          curl -fsS -D /tmp/dc-script-headers -o /tmp/dc-versioned-app.js "http://127.0.0.1:18080/app.js?v=$script_version"
+          cmp /tmp/dc-style.css /tmp/dc-versioned-style.css
+          cmp /tmp/dc-app.js /tmp/dc-versioned-app.js
+          grep -iq '^cache-control: no-store' /tmp/dc-style-headers
+          grep -iq '^cache-control: no-store' /tmp/dc-script-headers
+          curl -fsS -D /tmp/dc-index-headers -o /tmp/dc-index-direct.html http://127.0.0.1:18080/index.html
+          cmp /tmp/dc-index.html /tmp/dc-index-direct.html
+          grep -iq '^cache-control: no-store' /tmp/dc-index-headers
           curl -fsS http://127.0.0.1:18080/api/session | grep -q '"configured":false'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/guilds)" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/auth/login)" = 503
