@@ -3,9 +3,14 @@ const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 async function screenshot(page, name) {
-  if (process.env.UI_SCREENSHOTS_DIR)
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({ style: "#toast { visibility: hidden !important; }", path: path.join(process.env.UI_SCREENSHOTS_DIR, name + ".png"), fullPage: true });
+  if (!process.env.UI_SCREENSHOTS_DIR) return;
+  await page.evaluate(() => {
+    document.activeElement?.blur();
+    window.scrollTo(0, 0);
+    document.getElementById("toast").hidden = true;
+  });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(process.env.UI_SCREENSHOTS_DIR, name + ".png"), fullPage: true });
 }
 (async () => {
   const browser = await chromium.launch({
@@ -17,6 +22,14 @@ async function screenshot(page, name) {
     const errors = [];
     page.on("pageerror", e => errors.push(String(e)));
     let loggedIn = false;
+    let avatarFailure = false;
+    const avatarUrl = "https://cdn.discordapp.com/avatars/731000000000000009/0123456789abcdef0123456789abcdef.webp?size=128";
+    // In CI, a tiny fixture verifies that the CDN image can load under the real CSP.
+    const avatarFixture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=", "base64");
+    await page.route("https://cdn.discordapp.com/avatars/**", async route => {
+      if (avatarFailure) await route.fulfill({ status: 404, body: "not found" });
+      else await route.fulfill({ status: 200, contentType: "image/png", body: avatarFixture });
+    });
     const g = "731000000000000001", channel = "731000000000000002", message = "731000000000000003";
     const gaming = "731000000000000004", pvp = "731000000000000005", news = "731000000000000006", events = "731000000000000007";
     const data = {
@@ -35,7 +48,7 @@ async function screenshot(page, name) {
       const method = route.request().method();
       let body;
       if (path === "/api/session")
-        body = loggedIn ? { configured: true, authenticated: true, online: true, user: { name: "Freddy" }, csrf: "ui-test" } :
+        body = loggedIn ? { configured: true, authenticated: true, online: true, user: { name: "Freddy", avatarUrl }, csrf: "ui-test" } :
           { configured: true, authenticated: false, online: true };
       else if (path === "/api/guilds") body = [{ id: g, name: data.name }];
       else if (path === "/api/guilds/" + g) body = data;
@@ -73,6 +86,21 @@ async function screenshot(page, name) {
     loggedIn = true;
     await page.reload(); await page.locator("#edit-form").waitFor();
     assert.equal(await page.locator("#library-panel").isVisible(), true);
+    await page.locator("#avatar-image:visible").waitFor();
+    assert.equal(await page.locator("#avatar-image").getAttribute("src"), avatarUrl);
+    assert.equal(await page.locator("#avatar-fallback").isVisible(), false);
+    assert.ok(await page.locator("#avatar-image").evaluate(img => img.naturalWidth > 0));
+    const libraryBox = await page.locator("#library-panel").boundingBox();
+    const detailBox = await page.locator("#editor").boundingBox();
+    assert.ok(libraryBox.x >= detailBox.x + detailBox.width - 1);
+    avatarFailure = true;
+    await page.reload(); await page.locator("#edit-form").waitFor();
+    await page.waitForFunction(() => document.getElementById("avatar-image").complete);
+    assert.equal(await page.locator("#avatar-image").isVisible(), false);
+    assert.equal(await page.locator("#avatar-fallback").textContent(), "F");
+    avatarFailure = false;
+    await page.reload(); await page.locator("#edit-form").waitFor();
+    await page.locator("#avatar-image:visible").waitFor();
     await screenshot(page, "02-dashboard");
     await page.locator("#message-search").fill("PvP");
     assert.equal(await page.locator(".message-card").count(), 1);
@@ -134,13 +162,17 @@ async function screenshot(page, name) {
     await screenshot(page, "03-message-composer");
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+    assert.equal(await page.locator("#avatar-image").isVisible(), true);
     await screenshot(page, "04-mobile-composer");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.ok(parseFloat(await page.locator(".editor-enter > .editor-header").evaluate(el => getComputedStyle(el).animationDuration)) < .01);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.locator('#create-form button[type="submit"]').click();
     await page.waitForFunction(() => document.getElementById("toast").textContent.includes("Rollennachricht erstellt"));
     assert.equal(created.mode, "buttons");
     assert.equal(created.text, "Testnachricht");
     assert.deepEqual(created.roles, [{ roleId: news, emoji: "✅" }, { roleId: events, emoji: "🎉" }]);
     assert.deepEqual(errors, []);
-    console.log("Dashboard UI smoke passed: login, list, add/remove, edit, multi-role creation, duplicate validation, search, live preview, mobile.");
+    console.log("Dashboard UI smoke passed: login, list, add/remove, edit, multi-role creation, duplicate validation, search, live preview, mobile, avatar and fallback, reduced motion.");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

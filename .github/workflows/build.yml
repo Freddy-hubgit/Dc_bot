@@ -35,6 +35,8 @@ jobs:
             if curl -fsS http://127.0.0.1:18080/healthz; then break; fi
             sleep 1
           done
+          curl -fsS -D /tmp/dc-headers -o /dev/null http://127.0.0.1:18080/
+          grep -i 'content-security-policy:' /tmp/dc-headers | grep -q "img-src 'self' data: https://cdn.discordapp.com;"
           curl -fsS http://127.0.0.1:18080/ | grep -q 'Bot Studio'
           curl -fsS http://127.0.0.1:18080/styles.css -o /tmp/dc-style.css
           grep -q -- '--surface' /tmp/dc-style.css

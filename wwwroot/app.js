@@ -76,6 +76,25 @@ function channelOptions() {
 function modeOptions() {
   return '<option value="buttons">Button Roles – echte Zähler</option><option value="reactions">Reaction Roles – Emoji-Reaktionen</option>';
 }
+function renderAccount(user) {
+  const name = user?.name || "Discord-Nutzer";
+  $("username").textContent = name;
+  $("account").setAttribute("aria-label", "Angemeldet als " + name);
+  $("avatar-fallback").textContent = Array.from(name)[0]?.toUpperCase() ?? "?";
+  const image = $("avatar-image");
+  image.hidden = true;
+  show("avatar-fallback", true);
+  image.removeAttribute("src");
+  // A session without an avatar (or with a failed image) retains the letter fallback.
+  if (!user?.avatarUrl) return;
+  let url;
+  try { url = new URL(user.avatarUrl); } catch { return; }
+  if (url.origin !== "https://cdn.discordapp.com" ||
+      !/^\/(?:avatars\/\d+\/(?:a_)?[0-9a-f]{32}\.webp|embed\/avatars\/[0-5]\.png)$/.test(url.pathname)) return;
+  image.onload = () => { image.hidden = false; show("avatar-fallback", false); };
+  image.onerror = () => { image.hidden = true; show("avatar-fallback", true); };
+  image.src = url.href;
+}
 function showLogin(session) {
   show("loading", false); show("login", true); show("dashboard", false); show("account", false);
   show("login-link", Boolean(session?.configured)); show("login-setup", !session?.configured);
@@ -86,8 +105,7 @@ async function init() {
     state.session = await api("/api/session"); setStatus(state.session.online);
     if (!state.session.authenticated) { showLogin(state.session); return; }
     show("loading", false); show("login", false); show("dashboard", true); show("account", true);
-    $("username").textContent = state.session.user.name;
-    $("avatar").textContent = Array.from(state.session.user.name)[0]?.toUpperCase() ?? "?";
+    renderAccount(state.session.user);
     await loadGuilds();
   } catch (error) {
     show("loading", false); show("login", true); show("login-link", false);
@@ -184,7 +202,7 @@ function renderList() {
       (m.roles.length > 3 ? " +" + (m.roles.length - 3) : "") : "Keine Zuordnungen") + '</span>' +
       '<span class="message-meta"><span class="tag ' + (m.mode === "buttons" ? "button-mode" : "") + '">' +
       modeName(m.mode) + '</span><span>' + m.roles.length + (m.roles.length === 1 ? ' Rolle' : ' Rollen') + '</span></span></span>';
-    button.addEventListener("click", () => { if (!state.busy) openMessage(m); });
+    button.addEventListener("click", () => { if (!state.busy) { openMessage(m); revealEditor(); } });
     list.append(button);
   }
 }
@@ -341,7 +359,7 @@ function detailView() {
     escape(state.text) + '</textarea></div><div class="form-actions"><button type="submit" class="button secondary">Text speichern</button></div></form>';
   $("editor").innerHTML = '<div class="editor-header"><div><span class="tag ' + (m.mode === "buttons" ? "button-mode" : "") + '">' + modeName(m.mode) +
     '</span><h2># ' + escape(m.channel) + '</h2><p>Nachrichten-ID: ' + escape(m.id) + '</p></div><a class="button secondary small" target="_blank" rel="noopener noreferrer" href="' +
-    escape(discordLink(m)) + '">Discord öffnen ↗</a></div>' + warning + messageForm +
+    escape(discordLink(m)) + '">Discord öffnen ↗</a></div>' + warning + '<div class="detail-grid"><div class="detail-copy">' + messageForm + '</div><div class="detail-roles">' +
     '<section class="section"><h3>Verknüpfte Rollen</h3>' +
     (m.roles.length ? '<table class="role-table"><thead><tr><th>Rolle</th><th>Mitglieder</th><th>Aktion</th></tr></thead><tbody>' + raw + '</tbody></table>' :
       '<p class="muted">Noch keine Rollen verknüpft.</p>') + '</section>' +
@@ -349,7 +367,7 @@ function detailView() {
     '<div class="field"><label for="add-role">Rolle</label><select class="select" name="roleId" id="add-role" required>' + roleOptions() +
     '</select></div><div class="field"><label for="add-emoji">Emoji</label><input name="emoji" id="add-emoji" maxlength="64" required placeholder="🎮"></div></div>' +
     '<div class="form-actions"><button class="button primary" type="submit"' + (m.mode === "buttons" && m.roles.length >= 20 ? " disabled" : "") +
-    '>+ Rolle hinzufügen</button></div></form></section>';
+    '>+ Rolle hinzufügen</button></div></form></section></div></div>';
   if ($("dismiss-create-warning")) $("dismiss-create-warning").addEventListener("click", () => {
     state.createWarning = null; renderEditor();
   });
@@ -374,9 +392,14 @@ function detailView() {
   }
 }
 function renderEditor() {
+  const editor = $("editor");
+  editor.classList.remove("editor-enter");
+  $("new-message").setAttribute("aria-pressed", String(state.view === "create"));
+  $("attach-message").setAttribute("aria-pressed", String(state.view === "attach"));
   if (state.view === "detail" && state.active) detailView();
   else if (state.view === "attach") attachView();
   else createView();
+  editor.classList.add("editor-enter");
 }
 async function openMessage(m) {
   state.view = "detail"; state.active = m; state.text = state.textError = null;
@@ -392,9 +415,13 @@ async function openMessage(m) {
   }
   renderEditor();
 }
+function revealEditor() {
+  if (window.matchMedia("(max-width: 900px)").matches)
+    $("editor").scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+}
 function changeView(view) {
   if (!state.data || state.busy) return;
-  state.view = view; state.active = null; state.revision++; render();
+  state.view = view; state.active = null; state.revision++; render(); revealEditor();
 }
 $("new-message").addEventListener("click", () => changeView("create"));
 $("attach-message").addEventListener("click", () => changeView("attach"));

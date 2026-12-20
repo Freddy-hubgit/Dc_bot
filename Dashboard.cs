@@ -99,7 +99,7 @@ internal static class Dashboard
             http.Response.Headers["Referrer-Policy"] = "no-referrer";
             http.Response.Headers["X-Frame-Options"] = "DENY";
             http.Response.Headers["Content-Security-Policy"] =
-                "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
+                "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.discordapp.com; " +
                 "connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
             if (http.Request.Path.StartsWithSegments("/api") || http.Request.Path.StartsWithSegments("/auth"))
                 http.Response.Headers["Cache-Control"] = "no-store";
