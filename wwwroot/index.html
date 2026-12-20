@@ -28,9 +28,9 @@
   </main>
   <main id="login" class="login-layout" hidden>
     <section class="login-card">
-      <div class="login-visual" aria-hidden="true"><div class="visual-grid"></div><span class="brand-mark giant"><i></i><i></i><i></i></span></div>
       <div class="login-content">
-        <h1>Willkommen<br>bei Bot Studio.</h1>
+        <span class="brand-mark login-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <h1>Bei Bot Studio anmelden</h1>
         <p class="muted">Melde dich mit Discord an, um die Rollen deines Servers zu verwalten.</p>
         <a id="login-link" class="button primary wide" href="/auth/login">Mit Discord anmelden <span aria-hidden="true">→</span></a>
         <div id="login-setup" class="notice" hidden>
@@ -46,11 +46,12 @@
   <main id="dashboard" class="app-shell" hidden>
     <div class="workspace">
       <div class="workspace-heading">
-        <div class="page-heading"><p class="breadcrumb" id="guild-breadcrumb">Server</p><h1>Rollenverwaltung</h1></div>
         <div class="server-picker">
-          <label for="guild-select" class="section-label">Aktiver Server</label>
+          <label for="guild-select" class="section-label">Server</label>
           <select id="guild-select" class="select"><option>Server werden geladen …</option></select>
         </div>
+        <span class="context-divider" aria-hidden="true"></span>
+        <div class="page-heading"><p class="breadcrumb" id="guild-breadcrumb">Server</p><h1>Rollenverwaltung</h1></div>
       </div>
       <div id="guild-empty" class="empty-state" hidden></div>
       <div id="guild-content" hidden>
@@ -67,17 +68,19 @@
           </div>
         </section>
 
-        <div class="work-grid">
+        <div class="work-grid" aria-label="Rollen-Arbeitsbereich">
           <aside id="library-panel" class="message-library panel" aria-label="Rollennachrichten" hidden>
-            <div class="library-heading">
-              <h2>Nachrichten</h2><span class="count-pill" id="list-count">0</span>
-            </div>
-            <button id="new-message" class="button primary wide" aria-pressed="false">+ Neue Nachricht</button>
-            <div class="search-wrap"><span class="search-icon" aria-hidden="true"></span>
-              <input id="message-search" type="search" aria-label="Nachrichten durchsuchen" placeholder="Nachrichten suchen …" autocomplete="off">
+            <div class="library-controls">
+              <div class="library-heading">
+                <h2>Nachrichten <span class="count-pill" id="list-count">0</span></h2>
+                <button id="new-message" class="button primary small" aria-label="Neue Rollennachricht erstellen" aria-pressed="false">+ Neu</button>
+              </div>
+              <div class="search-wrap"><span class="search-icon" aria-hidden="true"></span>
+                <input id="message-search" type="search" aria-label="Nachrichten durchsuchen" placeholder="Nachrichten suchen …" autocomplete="off">
+              </div>
             </div>
             <div id="message-list" class="message-list"></div>
-            <button id="attach-message" class="button secondary wide" aria-pressed="false">Vorhandene Nachricht öffnen ↗</button>
+            <div class="library-footer"><button id="attach-message" class="button secondary wide" aria-pressed="false">Vorhandene Nachricht öffnen ↗</button></div>
           </aside>
           <section id="editor" class="panel editor" aria-live="polite" aria-label="Nachrichteneditor"></section>
         </div>
