@@ -25,7 +25,7 @@ async function screenshot(page, name) {
     let avatarFailure = false;
     const avatarUrl = "https://cdn.discordapp.com/avatars/731000000000000009/0123456789abcdef0123456789abcdef.webp?size=128";
     // In CI, a tiny fixture verifies that the CDN image can load under the real CSP.
-    const avatarFixture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=", "base64");
+    const avatarFixture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAxUlEQVR42u2XQQ6FIAxEpfn3+hfwLLrxGH/x9cRujQstw4iFTHfEZHgUOq3pO/6HSGFDsBCQgLoD+pRLbL/5uJyWtUQtlfjQCYWCZU/Q3H7lA3n2w5i6qDL/0YEkyYcE9AaQ3/QAe+zlyjxHx7oHnqHr/eBelsqH/EDdXmXfxMQI9MusV5XxhuCZKwvL6tD4FawOjV/HqtE41Vore256PJoyRgEJSECkSRTWbPDKuEm6VTOKCnEkMqIWRSH7ryPQCCsfihE7vjREG6O/cgEAAAAASUVORK5CYII=", "base64");
     await page.route("https://cdn.discordapp.com/avatars/**", async route => {
       if (avatarFailure) await route.fulfill({ status: 404, body: "not found" });
       else await route.fulfill({ status: 200, contentType: "image/png", body: avatarFixture });
